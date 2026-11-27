@@ -202,66 +202,66 @@ fun computeDifficultyTarget(levelNumber: Int): DifficultyProfile {
         )
     }
 
-    // Levels 31..150 progressive escalation across Medium-Hard -> Hard -> Very Hard -> Extreme -> Apex
+    // Levels 31..250 progressive escalation across Medium-Hard -> Hard -> Very Hard -> Extreme -> Quantum Apex
     val (baseGrid, minLen, maxLen, initFreeMax, maxAvgFree, minDepth) = when {
-        lvl <= 50 -> {
+        lvl <= 60 -> {
             // Medium to Hard
-            val t = (lvl - 31) / 19.0
+            val t = (lvl - 31) / 29.0
             DifficultyParams(
                 grid = 29 + (t * 6.0).toInt(),
-                minLen = 6 + if (lvl >= 42) 1 else 0,
+                minLen = 6 + if (lvl >= 45) 1 else 0,
                 maxLen = 30 + (t * 12.0).toInt(),
                 initFreeMax = 3,
                 maxAvgFree = 1.70 - t * 0.12,
-                minDepth = 14 + (t * 4.0).toInt()
-            )
-        }
-        lvl <= 70 -> {
-            // Hard
-            val t = (lvl - 51) / 19.0
-            DifficultyParams(
-                grid = 34 + (t * 4.0).toInt(),
-                minLen = 6 + if (lvl >= 60) 2 else 1,
-                maxLen = 38 + (t * 12.0).toInt(),
-                initFreeMax = 2,
-                maxAvgFree = 1.52 - t * 0.12,
-                minDepth = 18 + (t * 4.0).toInt()
-            )
-        }
-        lvl <= 90 -> {
-            // Very Hard
-            val t = (lvl - 71) / 19.0
-            DifficultyParams(
-                grid = 37 + (t * 3.0).toInt(),
-                minLen = 7 + if (lvl >= 80) 2 else 1,
-                maxLen = 46 + (t * 10.0).toInt(),
-                initFreeMax = 2,
-                maxAvgFree = 1.38 - t * 0.10,
-                minDepth = 22 + (t * 5.0).toInt()
+                minDepth = 14 + (t * 5.0).toInt()
             )
         }
         lvl <= 120 -> {
-            // Extreme (91..120)
-            val t = (lvl - 91) / 29.0
+            // Hard
+            val t = (lvl - 61) / 59.0
+            DifficultyParams(
+                grid = 35 + (t * 3.0).toInt(),
+                minLen = 7,
+                maxLen = 42 + (t * 10.0).toInt(),
+                initFreeMax = 2,
+                maxAvgFree = 1.50 - t * 0.15,
+                minDepth = 19 + (t * 8.0).toInt()
+            )
+        }
+        lvl <= 180 -> {
+            // Very Hard
+            val t = (lvl - 121) / 59.0
+            DifficultyParams(
+                grid = 38,
+                minLen = 8,
+                maxLen = 52 + (t * 8.0).toInt(),
+                initFreeMax = 2,
+                maxAvgFree = 1.32 - t * 0.12,
+                minDepth = 27 + (t * 8.0).toInt()
+            )
+        }
+        lvl <= 220 -> {
+            // Extreme (181..220)
+            val t = (lvl - 181) / 39.0
             DifficultyParams(
                 grid = 39,
                 minLen = 8,
-                maxLen = 52 + (t * 10.0).toInt(),
+                maxLen = 60,
                 initFreeMax = 1,
-                maxAvgFree = 1.20 - t * 0.10,
-                minDepth = 28 + (t * 6.0).toInt()
+                maxAvgFree = 1.18 - t * 0.10,
+                minDepth = 35 + (t * 6.0).toInt()
             )
         }
         else -> {
-            // Apex Extreme (121..150+)
-            val t = ((lvl - 121).coerceAtMost(29)) / 29.0
+            // Quantum Apex Extreme (221..250+)
+            val t = ((lvl - 221).coerceAtMost(29)) / 29.0
             DifficultyParams(
                 grid = 40,
                 minLen = 8,
                 maxLen = 64,
                 initFreeMax = 1,
-                maxAvgFree = 1.08 - t * 0.06,
-                minDepth = 34 + (t * 8.0).toInt()
+                maxAvgFree = 1.05 - t * 0.05,
+                minDepth = 41 + (t * 5.0).toInt()
             )
         }
     }

@@ -6,12 +6,12 @@ enum class DifficultyTier(
     val range: IntRange,
     val badgeColorHex: Long
 ) {
-    BEGINNER("beginner", "Beginner", 1..15, 0xFF4CAF50L),
-    EASY_MEDIUM("easy_medium", "Easy to Medium", 16..45, 0xFF26A69AL),
-    MEDIUM_HARD("medium_hard", "Medium to Hard", 46..85, 0xFFFF9800L),
-    HARD("hard", "Hard", 86..120, 0xFFF57C00L),
-    VERY_HARD("very_hard", "Very Hard", 121..140, 0xFFE53935L),
-    EXTREME("extreme", "Extreme", 141..150, 0xFF8E24AAL);
+    BEGINNER("beginner", "Beginner", 1..20, 0xFF4CAF50L),
+    EASY_MEDIUM("easy_medium", "Easy to Medium", 21..60, 0xFF26A69AL),
+    MEDIUM_HARD("medium_hard", "Medium to Hard", 61..120, 0xFFFF9800L),
+    HARD("hard", "Hard", 121..180, 0xFFF57C00L),
+    VERY_HARD("very_hard", "Very Hard", 181..220, 0xFFE53935L),
+    EXTREME("extreme", "Extreme", 221..250, 0xFF8E24AAL);
 
     companion object {
         fun forLevel(levelNumber: Int): DifficultyTier {
@@ -32,12 +32,12 @@ data class LevelPack(
 }
 
 /**
- * Modular level pack registry for 150 campaign levels.
+ * Modular level pack registry for 250 campaign levels.
  */
 object LevelPackRegistry {
 
     const val CORE_CLASSIC_END_LEVEL = 30
-    const val TOTAL_CAMPAIGN_LEVELS = 150
+    const val TOTAL_CAMPAIGN_LEVELS = 250
 
     val packs: List<LevelPack> = listOf(
         LevelPack(
@@ -55,11 +55,18 @@ object LevelPackRegistry {
             endLevel = 100
         ),
         LevelPack(
-            id = "pack_apex_101_150",
+            id = "pack_apex_101_180",
             title = "Apex Mastery",
-            subtitle = "Levels 101–150 • Ultimate Arrow Maze Trials",
+            subtitle = "Levels 101–180 • Advanced Arrow Maze Trials",
             startLevel = 101,
-            endLevel = 150
+            endLevel = 180
+        ),
+        LevelPack(
+            id = "pack_quantum_181_250",
+            title = "Quantum Labyrinth",
+            subtitle = "Levels 181–250 • Ultimate Quantum Mastery",
+            startLevel = 181,
+            endLevel = 250
         )
     )
 
