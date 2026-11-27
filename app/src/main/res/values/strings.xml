@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Arrow Blast</string>
+    <string name="daily_reminder_title">Arrow Blast</string>
+    <string name="daily_reminder_body">Your daily reward is ready 🎁</string>
+    <string name="daily_reminder_channel_name">Daily Rewards</string>
+    <string name="ad_not_available">Ad not available, try again</string>
+    <string name="ads_not_set_up">Ads not set up yet</string>
+    <string name="performance_mode_on">Performance mode on</string>
+    <string name="rivals_footer">Rivals are simulated challengers</string>
+</resources>

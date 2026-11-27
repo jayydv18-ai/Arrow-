@@ -1,0 +1,381 @@
+MASTER PROMPT — Native Android "Arrow Maze" Puzzle Game (complete, one prompt)
+HOW TO USE: 1) Fill the STEP 0 settings block right below (your Unity Game ID and Placement ID, app name, package name). 2) Copy everything from "STEP 0" to the end and paste it into AI Studio. 3) Optional: attach your own logo image (PNG, square, 1024×1024 recommended). Nothing else is needed.
+
+STEP 0 — YOUR SETTINGS (EDIT ONLY THIS BLOCK)
+UNITY_GAME_ID           = YOUR_UNITY_GAME_ID            <- paste your Unity Ads Game ID (Android) here
+UNITY_REWARDED_PLACEMENT = Rewarded_Android             <- paste your Rewarded placement ID (default is Rewarded_Android)
+UNITY_TEST_MODE         = true                          <- true while testing, change to false before publishing
+APP_NAME                = Arrow Blast                   <- your game's name
+APPLICATION_ID          = com.yourname.arrowblast       <- your unique package name (lowercase, no spaces)
+DEVELOPER_NAME          = Your Name                     <- used in privacy policy and README
+CONTACT_EMAIL           = you@example.com               <- used in privacy policy
+LOGO_IMAGE_ATTACHED     = yes / no                      <- write "yes" if you attach a logo image
+Rules for these settings (AI: obey exactly):
+Put UNITY_GAME_ID, UNITY_REWARDED_PLACEMENT, UNITY_TEST_MODE in one single file AdConfig.kt so I can change them later in one place. Never scatter them in the code.
+If the Game ID is still the text YOUR_UNITY_GAME_ID, the app must still build and run without crashing: in a debug build show a fake "Test ad" dialog for 3 seconds and then give the reward (so I can test the flow); in a release build skip initialising Unity and show the toast "Ads not set up yet".
+Use APP_NAME as the launcher label and in the splash/home text, and APPLICATION_ID as applicationId / namespace.
+Everything below must be implemented completely. Do not skip any feature and do not replace features with TODO comments.
+
+1. ROLE, GOAL AND WORKING RULES
+You are a senior Android game developer and puzzle-level designer. Build a complete, production-ready, native Android game in Kotlin (not HTML, WebView, React, Flutter, Unity or any game engine): a tap-to-slide-arrow maze puzzle in the style of the popular "arrow escape" puzzle genre. Every thin snake-like arrow must be tapped in the right order so that it can slide out of the board. The game must be original (own name, own art, own sounds, own levels, own code) so it is safe to publish on Google Play.
+Working rules:
+First print a short architecture plan (packages, main classes, build order).
+Then write all files completely (no "..." placeholders, no pseudo-code).
+If your output limit stops you, continue in phases automatically ("Phase 1 core + generator, Phase 2 UI + rendering, Phase 3 audio + ads + save, Phase 4 rewards + celebration + themes + 3D + build"). Never drop a feature to save space; tell me which phase you finished.
+Be honest: if something cannot be built or tested in your environment (for example the final APK/AAB build), say so clearly and give exact manual steps. Never claim a build or test passed if you did not run it.
+
+2. TECH STACK (fixed)
+Kotlin, minSdk 24, compileSdk and targetSdk = the newest API level Google Play currently requires for new apps (35 or higher).
+UI: Jetpack Compose for screens/dialogs + a custom Canvas game board (Compose Canvas, or a custom View/SurfaceView if faster). Single Activity.
+Architecture: MVVM + StateFlow, Kotlin coroutines. No external game engine.
+Storage: DataStore (Preferences) and/or a small JSON file written atomically.
+Ads: Unity Ads SDK (com.unity3d.ads:unity-ads, latest stable 4.x), rewarded ads only (Section 6). Hide it behind an AdsManager interface.
+Audio: 100 % procedurally synthesized in code (Section 17). No bundled audio files.
+Portrait only, edge-to-edge, safe-area aware, min touch target 48 dp.
+R8/ProGuard enabled for release with Unity Ads keep rules.
+Offline game: internet is needed only for the Unity ad.
+Package structure: ui/, game/ (model, generator, solver, shapes), render/, audio/, ads/, data/ (save, settings, rewards, rivals), util/.
+
+3. CORE GAME LOGIC (the heart of the game, read carefully)
+3.1 The board
+A grid of square cells. Only cells inside the level's shape mask are used; all other cells are empty "air".
+Every cell inside the mask belongs to exactly one arrow. No holes, no overlaps, no empty gaps inside the shape.
+An arrow = a snake: an ordered list of 1..N cells, each orthogonally adjacent to the next (no diagonals, no repeated cells). It is drawn as one thin continuous line through the centre of each of its cells with 90° bends. At the head end there is an arrowhead (small solid triangle or open chevron) pointing in the head direction. The tail end is a plain rounded end.
+Head direction = direction of the last step (from the second-last cell to the head cell), i.e. the line continues straight out of the head. For a 1-cell arrow the direction is stored explicitly.
+3.2 Tapping rule
+When the player taps an arrow:
+Compute its exit ray: start at the cell right in front of the head and step in the head direction cell by cell until leaving the grid.
+The arrow is FREE if no cell on that ray is occupied by another remaining arrow (air and already-removed arrows' cells are free).
+FREE → the arrow slides out like a snake: the head moves forward along the ray and every body cell follows exactly the path of the cell in front of it until the whole arrow has left the board, then it fades. Play the "whoosh" sound and a light haptic tick. Its cells become empty, which can free other arrows.
+NOT FREE (wrong tap) → the arrow does a short bump (moves 30–40 % toward the blocker and bounces back, small camera shake), a red glow ring + small ✕ marker appears on the head of the blocking arrow, "error" sound plays, stronger haptic, and the player loses 1 life (one water drop becomes empty). The tapped arrow keeps its own colour (arrows can be red).
+Removed arrows never come back. The level is complete when all arrows are removed.
+3.3 Why every level is solvable (fixes "wrong, half-cut or missing arrows")
+Removing an arrow only ever frees cells, so a level is solvable if and only if the greedy simulation ("repeatedly remove any arrow whose ray is clear") removes everything. Every generated level must pass this check before it is shown. If it fails, discard it and regenerate with seed + attempt. Never show an unsolvable level.
+
+4. LEVEL GENERATOR (infinite, automatic, deterministic)
+Levels are generated by code. There is no fixed list and no end. Level N always creates the same board (seed = hash(N, GENERATOR_VERSION)), so progress needs only the level number. Define const val GENERATOR_VERSION = 1.
+4.1 Algorithm (reverse construction, guarantees solvability)
+Choose the mask for the level (4.3). Mark its cells unassigned.
+Build arrows in removal order (arrow #1 is removable first):
+Pick an unassigned start cell (prefer cells next to the outline or to already placed arrows so that the shape fills cleanly without isolated leftovers).
+Grow a random self-avoiding walk over unassigned cells to a target length between minLen and maxLen. Turn with probability turnChance so the snakes wind like real maze lines.
+Try both ends as the head. The head direction must continue straight out of the head.
+Compute the exit ray. Reject this arrow if the ray contains any cell of itself. The ray may only cross air or cells of arrows with a lower index (removed earlier).
+Reserve the ray cells: later arrows (higher index) must never occupy any ray cell of an earlier arrow. This is exactly what makes arrow #i removable once #1…#(i-1) are gone.
+Leftover cells that cannot grow into a valid arrow become short arrows (1–2 cells) pointing along a free ray; if impossible, restart with attempt + 1.
+Run the validation (3.3 plus 4.2 plus the difficulty measure in 4.4). Retry up to 300 attempts. If all fail, relax the difficulty targets slightly (never below 80 % of the table values) or use a slightly smaller board. Never crash, never ship an invalid board.
+4.2 Structural checks (write unit tests for every one)
+100 % of the mask cells are covered by exactly one arrow; no arrow cell outside the mask.
+Each arrow is connected, no repeated cells; head is an end cell; arrowhead direction equals the last step.
+No arrow is cut, clipped, truncated or missing its arrowhead when rendered.
+An arrow's own body is never on its own ray.
+Greedy solver clears the whole board.
+1-cell arrows are at most 1 % of all arrows.
+4.3 Shapes: every level is a filled silhouette
+No plain rectangles, from level 1. Every level is a recognisable silhouette: heart, star, trophy, anchor, cat, dog, butterfly, fish, tree, house, key, rocket, flower, moon, mushroom, crown, bird, apple, car, balloon, diamond, circle, animal faces, letters and numbers, etc.
+The shape is completely filled with arrows: arrow lines run through the whole shape up to its outline, no empty holes or blank areas, so the picture is clearly visible from the arrows alone.
+A library of at least 60 silhouettes, written as ASCII/bit masks in code, each in 3 sizes, with mirror/rotation variants. Also a procedural symmetric blob generator (union of mirrored rectangles/ellipses) for unlimited extra shapes. Never repeat the same shape in two consecutive levels.
+Every 25th level is a boss level: a large shape, special celebration (Section 12).
+Unit test per mask and size: full coverage, single connected component (no tiny disconnected specks), minimum fill ratio, recognisable at the board size.
+4.4 Difficulty curve (hard from level 1, harder every level)
+The player should need about 2–4 minutes per level from Level 1, rising slowly later. There are no easy or tutorial levels. Use smooth formulas with caps:
+Parameter
+Level 1
+Growth
+Cap
+Grid (longer side)
+18
++1 every 3 levels
+40
+Arrows on board
+140–200
+grows with the grid
+900+
+Snake length maxLen
+14
++ level/4
+60
+minLen
+4
+slowly
+9
+Winding turnChance
+0.50
+up
+0.75
+Dependency depth (longest "A blocks B blocks C…" chain)
+min 18
+up
+60
+% of arrows blocked at the start
+85 %
+up
+97 %
+Arrows free at the start
+only 1–3
+
+
+1–2
+Average free arrows at any moment while solving
+≤ 2.5
+falls
+≤ 1.5
+1-cell arrows
+0
+
+
+≤ 1 %
+
+Extra difficulty rules:
+Solver-based measure: simulate the greedy solver and record the number of free arrows at each step. Reject a candidate level if the average free count is above the target or the longest dependency chain is below the minimum.
+Long key arrows: a few very long snakes whose rays cross many others and that unlock large areas only when removed late (players must plan 5–10 moves ahead).
+Trap/decoy arrows: arrows that look free but have a tiny 2–3 cell blocker far along the ray; near-deadlock patterns that resolve in only one order.
+Many arrows should point back across the shape (long rays), so it cannot be solved by always tapping the arrow nearest to an edge.
+After level 200 keep raising maxLen, depth and blocked-% slowly; cap the grid size so cells stay tappable.
+Generation of a big board must take under ~400 ms on a mid-range phone. Generate the next level in a background coroutine while the current one is played; show a tiny shimmer only if it is not ready.
+Unit test that prints a table for levels 1, 5, 10, 25, 50, 100, 300, 1000, 1500: grid size, arrow count, dependency depth, free arrows at start, average free arrows, estimated solve time. All levels 1–1500 must generate valid and solvable.
+
+5. LIVES, HINTS, REVIVE, WIN/LOSE
+5.1 Lives
+Every level starts with 3 lives shown as 3 blue water drops (#4DA3E8) under the title. A lost life turns its drop into a faded beige drop (#E0CFAF) with a small pop animation. Difficulty comes from the puzzle, never from fewer lives.
+5.2 Hints (bulb button)
+The player starts with 3 free hints (FREE_HINTS = 3). A red badge on the bulb shows the remaining count.
+Tapping the bulb picks a currently FREE arrow (prefer one on the longest dependency chain, never a useless one) and highlights it with a pulsing gold/white glow halo and a small floating hand icon. The hint is used up only if it was actually shown.
+When hints = 0 the badge turns into a small "AD" video icon. Tapping the bulb then shows the Unity rewarded ad. Only when the ad is fully completed the hint is given and shown on the board. If the ad fails, is skipped or is not loaded: toast "Ad not available, try again", nothing is given, and the ad reloads.
+Hints are saved locally and persist across levels and sessions.
+5.3 Game over → Revive with ad
+When the last life is lost, show a Game Over card with two buttons:
+▶ CONTINUE (watch ad) (big, highlighted, with a video icon): shows the rewarded ad. Only after it is fully completed the player continues exactly on the same board (removed arrows stay removed), lives refilled to 3, timer and streak kept. On failure/skip: toast "Ad not available, try again", the card stays open, nothing is given.
+↻ RESTART LEVEL (smaller, free, no ad): restarts the same level from scratch with 3 lives.
+Config: REVIVE_REQUIRES_AD = true, MAX_REVIVES_PER_LEVEL = 2 (after 2 revives only Restart remains).
+5.4 Win
+Save progress immediately when the last arrow leaves, then play the celebration (Section 12).
+Stars: 3 = no life lost and no hint used; 2 = one life lost or a hint used; 1 = otherwise.
+IQ score: starts at 100. Each completed level adds delta = 1 + livesLeft + (noHint ? 1 : 0) + speedBonus(0–2), where speedBonus is higher when the level is solved faster than the estimated time. Show it as e.g. "IQ 108 → 112". Always motivating wording, never negative.
+"Continue" on the Home screen always resumes the current level.
+
+6. UNITY ADS (rewarded only)
+AdConfig.kt (values come from my STEP 0 block):
+object AdConfig {
+    const val UNITY_GAME_ID = "YOUR_UNITY_GAME_ID"          // from STEP 0
+    const val REWARDED_PLACEMENT_ID = "Rewarded_Android"     // from STEP 0
+    const val TEST_MODE = true                               // from STEP 0
+    const val FREE_HINTS = 3
+    const val HINTS_PER_AD = 1
+    const val REVIVE_REQUIRES_AD = true
+    const val MAX_REVIVES_PER_LEVEL = 2
+}
+Rules:
+Initialise Unity Ads at app start, non-blocking. Preload the rewarded placement immediately and reload after every show or failure.
+Ads appear in exactly two places: (a) the Hint button when free hints are used up, (b) the Continue button on the Game Over card. No interstitials, no banners, no ads on splash, home, level complete, celebration, daily reward or leaderboard.
+Give the reward only when the show result is UnityAdsShowCompletionState.COMPLETED.
+Pause the background music while the ad plays and resume afterwards. Returning from the ad must never lose a life, break the board or restart the timer.
+Handle offline, no-fill and init failure gracefully (toast, no crash, no reward).
+Manifest: INTERNET and ACCESS_NETWORK_STATE. Keep Unity ProGuard rules. Add the Unity dependency in Gradle.
+If the Game ID is the placeholder, follow the placeholder behaviour described in STEP 0.
+
+7. SCREENS AND FLOW
+7.1 Splash (cold start only, about 2.8 s, premium animation)
+Drawn in code (Canvas/Compose) at 60 fps. Use the Android 12+ SplashScreen API with the same beige background so there is no white flash.
+0.0–0.4 s: calm paper-beige background (#F5EBDD) with a very soft vignette.
+0.2–1.5 s | Arrows draw themselves: 8–12 thin snake-arrows draw on along their paths (pen-drawing stroke animation) in brown, red and blue, entering from the screen edges in smooth ease-out curves, arrowheads appearing at their ends, gliding towards the centre in a staggered, elegant order.
+1.3–1.9 s | Convergence: all lines speed into the centre and merge into a glowing point with a tiny screen pulse and a soft whoosh.
+1.8–2.4 s | Logo reveal: a circular ripple expands and the logo scales in with a spring (0.6 → 1.05 → 1.0) with a quick shine sweep, a few sparkles and a growing soft shadow. If a logo image is attached use it exactly; otherwise draw a simple original logo mark in code (a brown/blue/red snake-arrow on a rounded beige square).
+2.2–2.8 s | Loading bar: a slim rounded gold/brown progress bar under the logo fills while ads init, audio synthesis and the first level generation finish.
+Exit: the logo moves up while Home fades in underneath (no hard cut).
+No text other than the app name on Home, no copyrighted assets. Never longer than 3.5 s; if loading takes longer show Home with a small shimmer instead of blocking. Do not replay on return from background. "Reduce animations" setting turns it into a short logo fade-in.
+7.2 Home screen
+App logo and APP_NAME; big pulsing PLAY / CONTINUE (Level N) button; buttons for Levels, Daily Reward (with red dot when claimable), Leaderboard, Settings, Themes; a 3D Mode toggle. The very first launch goes straight to a Level 1 preview with a hand-pointer showing how to tap an arrow (the board itself is already a real puzzle).
+If a saved in-progress level exists, the main button says CONTINUE LEVEL N (Section 18).
+Idle animation: a few arrows gently slide in the background.
+7.3 Levels screen
+Grid of level numbers: completed levels show their stars, the current level is highlighted, future levels are locked. Completed levels can be replayed to improve stars. Scrolls endlessly (lazy list). Header text: "1000+ Levels, endless puzzles".
+7.4 Game screen, see Section 8. Dialogs: Pause, Game Over (revive), Level Complete (celebration), Settings, Themes, Watch-ad confirmation for hint, Reset progress confirmation.
+Back arrow in the game opens a Pause dialog (Resume / Restart / Home).
+
+8. GAME SCREEN INTERFACE
+Background: soft paper tone of the current theme (default #F5EBDD) with subtle paper noise.
+Top bar: back arrow (left), centred title "Level N" in bold golden-brown (#C48A1D), right: palette icon (themes/arrow colours) and hexagon icon (settings); thin tan divider line underneath.
+Under the bar, left: the 3 life drops; right (optional, small): current IQ and streak flame.
+Centre: the board, auto-scaled to fit with margins, in the level's silhouette shape.
+Bottom: two white round buttons with soft shadow, side by side: Grid (toggles faint dotted guides on/off) and Bulb (hint with badge).
+Leave the very bottom area clean. Do not draw marketing banners.
+Line style: stroke ≈ 0.14 × cell size (minimum 1.6 dp), round caps and joins, anti-aliased.
+Pinch-to-zoom (up to 5×) and drag-to-pan with smooth fling inertia; double-tap resets.
+Long-press an arrow = Guidance: shows its exit ray as a dotted line (in the arrow's own colour) with a glowing end, and highlights the first blocker. No life is lost.
+
+9. TOUCH / HIT DETECTION (tiny lines must be easy to tap)
+Convert touch → grid coordinates using the same transform matrix used for drawing (zoom/pan included).
+Choose the arrow whose polyline is nearest to the touch point within a tolerance of 0.7 × cell size, minimum 24 dp. If several are in tolerance, take the closest. Touches farther than the tolerance are ignored with no penalty.
+Allow tapping other arrows while an arrow is still sliding; ignore repeated taps on the arrow that is already sliding.
+Never lose a life for a tap on empty space.
+Unit tests: hit-detection picks the nearest arrow; a hint always selects a FREE arrow.
+
+10. RENDERING RULES (no half-cut, missing or blurry arrows)
+Work in logical cell coordinates; draw everything through one matrix/withTransform. Never pre-render the board to a low-resolution bitmap.
+Each arrow is one Path through the cell centres (moveTo first centre, lineTo the others), stroked with round caps/joins. The arrowhead is drawn separately at the head cell centre, fully inside the head cell, always on top.
+No clipping except the board viewport.
+Slide-out animation: snake-follow movement along the extended path (original body + exit ray) controlled by a single distance parameter t; draw the visible part as a sub-path so the line is never broken. Keep the arrow drawn until it has completely left the grid, then fade.
+Rendering must look identical for long, short and curly arrows at every zoom level. Add a hidden debug screen (long-press on the title) drawing 50 random levels for visual checks.
+60 fps target. No allocations inside the draw loop (reuse Path, Paint, arrays).
+Large boards: draw only what is visible, batch static lines into a cached Picture/layer that is re-recorded at the current scale, not scaled as a bitmap.
+
+11. COLOURS, THEMES AND 3D MODE
+11.1 Colourful arrows
+Setting Arrow Colours: "Colourful" (default) or "Classic" (all warm brown #6B4A2B).
+Colourful palette: Red #E53935, Blue #1E88E5, Black #212121, plus from level 30 optional accents orange #FB8C00 and green #43A047.
+Colour is purely visual and has no effect on logic, solvability or hit detection. Assign colours deterministically from the level seed using greedy graph colouring so that touching arrows get different colours whenever possible.
+Check contrast on all themes. On dark themes black arrows get a light-grey outline (#E0E0E0).
+Feedback colours never clash with arrow colours: hint = gold/white halo, wrong tap = red ring + ✕ on the blocker, guidance = dotted line in the arrow's own colour.
+11.2 Themes (at least 8, saved in settings)
+Theme
+Background
+Board paper
+Title colour
+Eye Comfort (default)
+#F5EBDD
+#F5EBDD
+#C48A1D
+Night
+#1B1F2A
+#232838
+#F2C14E
+Mint
+#E3F4EC
+#EAF8F2
+#2E8B6A
+Sky
+#E4F1FB
+#EEF7FD
+#2B79B8
+Rose
+#FBE8EC
+#FFF1F4
+#C2456B
+Sunset
+#FFE9D6
+#FFF2E5
+#D9622B
+Ocean
+#D9EEF2
+#E6F5F8
+#1F7A8C
+Forest
+#E3EBDD
+#EDF3E8
+#4C7A34
+Each theme changes background, board tone, button colours, title colour and the celebration tint. Unlock plan: Eye Comfort, Night, Mint available at start; Sky at level 10; Rose at level 25; Sunset at level 50; Ocean via daily reward Day 5; Forest at level 100. Locked themes show a lock and the requirement.
+
+
+
+
+
+
+
+11.3 3D Arrow Mode (toggle on Home and in Settings, default off, saved)
+Pure rendering style. Gameplay, levels, hit detection and difficulty are identical. Fake-3D in Canvas, no engine and no assets:
+Arrows look like raised glossy tubes: darker thick underlay, lighter highlight stripe on the top edge, soft drop shadow offset down-right.
+Arrowheads look like small extruded prisms/cones (lighter top face, darker side face).
+The board has a slight perspective tilt (8–12°) with subtle gyroscope/accelerometer parallax (can be turned off; static if no sensor).
+Slide-out: the arrow lifts up (shadow grows), glides out, fades with a small dust sparkle.
+Works with every theme and with both colour modes. If frame time is too high, automatically turn off parallax and shadows on big boards and show the one-time toast "Performance mode on".
+
+12. LEVEL-COMPLETE CELEBRATION "Arrow Burst Finale" (about 4.5 s)
+Premium, 60 fps, drawn in code, no external files.
+0.0–0.3 s Freeze beat: board pauses, touch disabled, slight zoom-in (1.00 → 1.04).
+0.3–0.9 s Golden shockwave: golden ring expands from the board centre past the screen edges (fading), soft white flash behind it, deep "boom + shimmer".
+0.5–1.6 s Shape fills with gold: the level's silhouette appears as a ghost shape and fills with a gold gradient (#F6D56A → #E0A21B) with a moving shine sweep; ghost arrows fly outward in a chain reaction (staggered by distance from the centre), leaving sparkles.
+0.6–3.2 s Arrow confetti: 60–90 tiny arrow-shaped particles (brown, gold, blue #4DA3E8, red #E53935) burst up and fall with gravity, rotation and drift; small decaying camera shake (250 ms); light haptic burst.
+1.2–2.4 s Stars: three big golden stars drop in one by one (0.35 s apart) with overshoot bounce, a light-burst ring on landing and three rising notes; unearned stars are faded outlines.
+1.8–3.0 s Title and IQ: "LEVEL COMPLETE" drops in with a bounce (golden-brown bold); the IQ score counts up quickly with ticking sound (pulses at the end).
+2.6–3.2 s PERFECT stamp: only if no life was lost, a red-gold "PERFECT!" stamp slams on with a small shake and a "thud".
+3.2–4.5 s: a big rounded blue NEXT LEVEL button slides up with a soft pulsing glow; a smaller Home button beside it.
+Variation (the addictive part):
+Each level randomly uses one of 3 styles, never the same twice in a row: A) Golden shockwave (above), B) Rainbow ripple + fireworks bursts, C) Star-rain.
+Every 5th level: an extra bonus burst. Every 25th (boss) level: a 6-second version with extra fireworks, a special fanfare and the title "BOSS CLEARED!".
+Perfect streak: consecutive levels completed without losing a life show a "🔥 x3" badge that grows (resets when a life is lost), saved locally.
+A tap anywhere after 1.0 s fast-forwards to the final state. Next Level can be tapped as soon as it appears; the next board is already generated. No ad here.
+Lower the music during the celebration and restore it smoothly afterwards. Particle cap 120, auto-reduce on low-end phones (RAM ≤ 3 GB). No crash or leak if the user leaves during the celebration.
+
+13. DAILY REWARDS
+A Daily Reward button on Home with a small red dot when claimable.
+7-day calendar (Day 1–7): Day 1 = 1 hint, Day 2 = 1 hint, Day 3 = 2 hints, Day 4 = 2 hints, Day 5 = unlock the Ocean theme, Day 6 = 3 hints, Day 7 = big chest (5 hints + a special arrow colour accent). The cycle then restarts.
+Claim animation: the chest opens with sparkles and the rewards fly into the hint counter; reward sound is synthesized.
+Rules: one claim per calendar day; a missed day resets to Day 1. Use the device's local date but also store the last-claim timestamp and refuse a claim if the clock moved backwards.
+No ad is needed to claim.
+Optional daily reminder notification (about 6 PM, "Your daily reward is ready 🎁") with a toggle in Settings; ask for POST_NOTIFICATIONS only when the player turns it on.
+Unit tests: claim, missed day, clock moved backwards, day-7 rollover.
+
+14. LEADERBOARD ("Rivals" ladder, simulated and fully offline)
+Do not use Google Play Games Services, any server or any sign-in. Build a local, simulated leaderboard:
+Home button Leaderboard opens a screen with tabs Weekly and All time.
+List of the top 50 rivals plus the player's row (highlighted in gold; pinned at the bottom if outside the top 50). Each row: rank, avatar circle (initial letter on a coloured circle, drawn in code), name, score = highest level reached (second tab: total stars).
+Rivals are generated by code deterministically from a seed (install id + week number), so the list is stable during the week and refreshes every Monday. Names come from a built-in list of ~300 made-up generic nicknames (e.g. "ArrowNinja", "PuzzleFox", "MazeQueen_21"); never use real people's or celebrities' names or offensive words.
+Scores follow a realistic curve (few very high, many mid-range), distributed relative to the player's progress so the player can overtake someone every few levels; rivals grow slowly during the week, computed from the date (no background service).
+Motivation: after a level, if a rival was passed show "You passed MazeQueen_21! Rank #14 → #13". The screen shows "Next rival: 2 levels ahead". Monday reset gives a small prize by rank (top 10 = +3 hints), claimable, no ad.
+Honesty: the screen has the footer text "Rivals are simulated challengers". The Play Store listing and README must not claim online, global or real-player rankings; call it "Leaderboard with rival challengers".
+Unit tests: determinism for the same seed, unique sorted ranks, correct player row.
+
+15. ANIMATION POLISH
+One shared animation clock, consistent easing, 60 fps, no jank, no allocations per frame. Animate: screen transitions (fade/slide), button presses (squish + bounce), life-drop pop, hint pulse, zoom/pan fling, home idle arrows. Honour the Android reduce animations setting (shorter animations). Haptics: light tick on slide-out, stronger on wrong tap (toggle in Settings).
+
+16. SETTINGS SCREEN
+Toggles: Music, Sound effects, Vibration, Grid guides default, Daily reminder, 3D Mode, Parallax. Pickers: Theme, Arrow colours (Colourful/Classic). Buttons: Reset progress (with confirmation), Privacy Policy link, app version. Same beige/brown style. All saved.
+
+17. SOUND EFFECTS AND MUSIC (100 % copyright-free)
+Do not download or bundle third-party audio. Synthesize everything in code (AudioTrack/SoundPool with PCM generated at startup and cached):
+Slide-out whoosh (filtered noise sweep + short pitch rise), soft wooden pop/tick, low bonk/buzz for wrong tap, twinkly bell for hint, soft button click.
+Celebration sounds: boom + shimmer, sparkle sweep, 3 rising star notes, ticking IQ counter, "thud" stamp, boss fanfare, splash whoosh + sparkle, daily reward chime.
+Background music: calm generative loop (pentatonic scale, soft sine/triangle pads and gentle plucks, about 70 BPM, seamless, a new random variation every bar) at low volume. Pause in the background and during ads; resume afterwards. Respect audio focus.
+Separate saved toggles for Music, Sound effects, Vibration.
+
+18. AUTO-SAVE AND RESUME
+If the app is closed, sent to the background, killed by the system, the phone call comes or the battery dies, the game must resume from the exact same state:
+Save (atomic: temp file then rename, or DataStore) after every arrow removal, every wrong tap, every hint use and in onPause/onStop: level number, level seed + GENERATOR_VERSION, removed arrow ids, lives left, hints left, elapsed time, wrong taps, hints used this level, revives used, streak data, zoom/pan (optional).
+On start, if a saved level exists show CONTINUE LEVEL N (or go straight in with a quick fade) with the board restored.
+Regenerate the board from the seed, then apply the removed-arrow list. If the saved GENERATOR_VERSION is older, discard only the mid-level save safely (keep level number, stars, hints) instead of crashing.
+Clear the mid-level save when the level is completed or restarted. Writes must not cause frame drops.
+Unit test: save → kill → restore gives the identical remaining-arrow set, lives and hints.
+
+19. LOGO AND ICON
+If LOGO_IMAGE_ATTACHED = yes, use exactly that image (do not redraw it) as the launcher icon (adaptive icon with the logo in the safe zone, about 66 %, solid background colour taken from the logo, plus legacy round/square icons), the splash logo and the Home logo.
+Generate all mipmap sizes (mdpi to xxxhdpi) and a 512×512 PNG (play_store_icon_512.png) in the project root for the Play Console.
+If no image is attached or readable, draw an original icon in code (a stylised brown/blue/red snake-arrow on beige, no text) and say so in the final message. Never copy another game's icon.
+
+20. QUALITY, SAFETY AND PLAY STORE REQUIREMENTS
+No crashes on rotation (portrait locked anyway), backgrounding, process death or low-end phones (2 GB RAM). Cap the board and zoom sensibly. Test small and large screens.
+Originality: original name, art, sounds, shapes and levels. Do not copy any other game's icon, text or level layouts.
+Declare ads usage; no sensitive permissions (only INTERNET, ACCESS_NETWORK_STATE, and optional POST_NOTIFICATIONS). Content suitable for everyone.
+Create: README.md (open, run, change settings, build, where AdConfig is), privacy_policy.md template (mentions Unity Ads, uses DEVELOPER_NAME and CONTACT_EMAIL), and play_store_listing.md (title, short description, full description, 8 keywords; features list including "1000+ levels, endless puzzles", "Leaderboard with rival challengers", "3D mode", "Daily rewards"; no false claims).
+Unit tests required: generator validity levels 1–1500 (all structural checks + greedy solve), mask checks, difficulty table printout, hit detection, hint picks a free arrow, colour assignment (touching arrows differ when possible), daily reward logic, rivals determinism, save/restore.
+Code comments in English; clean, readable code.
+
+21. BUILD OUTPUT (must do)
+The project root (source folder) must contain the ready builds:
+app-release-signed.apk for direct install on a phone for testing,
+app-release.aab for the Google Play Console.
+Steps:
+Create a keystore (release.jks, alias release) and wire signingConfigs in app/build.gradle.kts reading passwords from keystore.properties (not hard-coded). Print the generated passwords once in the final message so I can store them.
+Run ./gradlew assembleRelease bundleRelease (also assembleDebug as a fallback APK) and copy the outputs to the project root.
+versionCode = 1, versionName = "1.0.0", applicationId from STEP 0, minify on. The APK must install and start without errors.
+If you cannot execute the build in your environment, say so plainly and give a short numbered guide plus exact commands for building in Android Studio (Build → Generate Signed Bundle / APK) and where each file appears. Put the keystore generation command in the README.
+Remind me to keep the same keystore forever: Google Play needs the same key for every future update.
+
+22. FINAL CHECKLIST (verify before answering, and report each item honestly)
+Native Kotlin project, builds without errors
+AdConfig.kt holds Game ID, placement ID and test mode from STEP 0; placeholder behaviour works
+Splash arrows-draw-themselves animation → Home → game screen
+Snake arrows with correct heads, never cut/half/missing; every level a filled silhouette
+Tap logic: free = slides out, blocked = bump + red ring + ✕ + lose a life
+3 lives; Game Over card with Continue (ad) and free Restart
+3 free hints, then rewarded ad on the hint button; hint = gold halo
+Infinite, deterministic, always-solvable, hard levels (2–4 min), harder every level
+Auto-save/resume after killing the app
+Colourful arrows (red/blue/black), 8 themes, 3D mode, pinch-zoom/pan, grid toggle, guidance
+Celebration with stars, IQ count-up, perfect stamp, 3 variants, boss version, streak
+Daily rewards (7-day), Levels screen, simulated Rivals leaderboard with honest footer
+Synthesized SFX + music, toggles in Settings
+Unit tests listed in Section 20 present and (if run) passing
+README, privacy policy, store listing, logo/icon handled
+APK and AAB in the source folder, or clear manual build steps if you could not build
+Start now: print the architecture plan, then write every file completely, then build and report.

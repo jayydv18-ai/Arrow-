@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ArrowBlast" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/splash_beige</item>
+    </style>
+
+    <style name="Theme.ArrowBlast.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_beige</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.ArrowBlast</item>
+    </style>
+</resources>

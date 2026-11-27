@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_beige">#FFF5EBDD</color>
+    <color name="brand_gold">#FFC48A1D</color>
+    <color name="brand_brown">#FF6B4A2B</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

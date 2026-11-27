@@ -1,0 +1,6 @@
+{
+  "name": "Arrow Blast",
+  "description": "Tap-to-slide snake-arrow maze puzzle game with 1000+ deterministic silhouette levels, 8 themes, 3D mode, daily rewards, and rival challenges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
