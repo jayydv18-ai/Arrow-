@@ -54,82 +54,11 @@ fun AppLogoMark(
         color = Color(0xFFF5EBDD),
         shadowElevation = 6.dp
     ) {
-        Canvas(
-            modifier = Modifier
-                .size(size)
-                .semantics { contentDescription = "Arrow Blast logo" }
-        ) {
-            val w = this.size.width
-            val h = this.size.height
-            val strokeW = w * 0.095f
-
-            // Subtle corner grid dots
-            val dotR = w * 0.025f
-            val dotColor = Color(0xFFD6C3AD)
-            for (gx in listOf(0.22f, 0.5f, 0.78f)) {
-                for (gy in listOf(0.22f, 0.5f, 0.78f)) {
-                    drawCircle(dotColor, radius = dotR, center = Offset(w * gx, h * gy))
-                }
-            }
-
-            // Blue snake arrow sweeping up-right
-            val bluePath = Path().apply {
-                moveTo(w * 0.24f, h * 0.74f)
-                lineTo(w * 0.24f, h * 0.48f)
-                lineTo(w * 0.54f, h * 0.48f)
-                lineTo(w * 0.54f, h * 0.26f)
-                lineTo(w * 0.70f, h * 0.26f)
-            }
-            drawPath(
-                bluePath,
-                color = Color(0xFF1E88E5),
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            val blueHead = Path().apply {
-                moveTo(w * 0.84f, h * 0.26f)
-                lineTo(w * 0.65f, h * 0.14f)
-                lineTo(w * 0.65f, h * 0.38f)
-                close()
-            }
-            drawPath(blueHead, color = Color(0xFF1E88E5))
-
-            // Warm Brown snake arrow sweeping right-up-left
-            val brownPath = Path().apply {
-                moveTo(w * 0.40f, h * 0.76f)
-                lineTo(w * 0.76f, h * 0.76f)
-                lineTo(w * 0.76f, h * 0.54f)
-            }
-            drawPath(
-                brownPath,
-                color = Color(0xFF6B4A2B),
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            val brownHead = Path().apply {
-                moveTo(w * 0.76f, h * 0.40f)
-                lineTo(w * 0.64f, h * 0.57f)
-                lineTo(w * 0.88f, h * 0.57f)
-                close()
-            }
-            drawPath(brownHead, color = Color(0xFF6B4A2B))
-
-            // Crimson short snake pointing left at top-left
-            val redPath = Path().apply {
-                moveTo(w * 0.52f, h * 0.25f)
-                lineTo(w * 0.30f, h * 0.25f)
-            }
-            drawPath(
-                redPath,
-                color = Color(0xFFE53935),
-                style = Stroke(width = strokeW * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            val redHead = Path().apply {
-                moveTo(w * 0.16f, h * 0.25f)
-                lineTo(w * 0.33f, h * 0.14f)
-                lineTo(w * 0.33f, h * 0.36f)
-                close()
-            }
-            drawPath(redHead, color = Color(0xFFE53935))
-        }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = com.yourname.arrowblast.R.drawable.ic_app_logo),
+            contentDescription = "Arrow Blast logo",
+            modifier = Modifier.size(size)
+        )
     }
 }
 

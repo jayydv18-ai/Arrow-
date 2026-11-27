@@ -507,7 +507,21 @@ class AppUpdateController(
                 instanceFollowRedirects = true
             }
             try {
-                if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+                val code = conn.responseCode
+                if (code == 404) {
+                    return@runCatching RemoteVersionInfo(
+                        latestVersionCode = BuildConfig.VERSION_CODE,
+                        latestVersionName = BuildConfig.VERSION_NAME,
+                        minSupportedVersionCode = 1,
+                        isMandatory = false,
+                        updatePriority = 0,
+                        whatsNew = emptyList(),
+                        apkDownloadUrl = "",
+                        apkSha256 = "",
+                        playStoreUrl = UpdateConfig.OFFICIAL_RELEASES_URL
+                    )
+                }
+                if (code != HttpURLConnection.HTTP_OK) return@runCatching null
                 if (!conn.url.protocol.equals("https", ignoreCase = true)) return@runCatching null
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
 
