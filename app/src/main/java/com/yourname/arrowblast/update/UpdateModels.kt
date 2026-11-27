@@ -77,6 +77,14 @@ object RemoteVersionParser {
         return remote.isMandatory || currentVersionCode < remote.minSupportedVersionCode
     }
 
+    fun parseMap(json: String): Map<String, Any?>? {
+        return runCatching {
+            val parser = SimpleJsonReader(json)
+            parser.skipWs()
+            parser.parseObject()
+        }.getOrNull()
+    }
+
     fun parse(json: String): RemoteVersionInfo? {
         return runCatching {
             val parser = SimpleJsonReader(json)

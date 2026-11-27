@@ -463,8 +463,23 @@ class AppUpdateController(
 
     private suspend fun fetchRemoteVersionInfo(): RemoteVersionInfo? = withContext(Dispatchers.IO) {
         val urlStr = UpdateConfig.REMOTE_VERSION_JSON_URL
-        if (!RemoteVersionParser.isValidHttpsUrl(urlStr)) return@withContext null
-        runCatching {
+        if (RemoteVersionParser.isValidHttpsUrl(urlStr)) {
+            val res = fetchJsonFromUrl(urlStr)
+            if (res != null) return@withContext res
+        }
+
+        // Fallback to official GitHub Releases API
+        if (UpdateConfig.GITHUB_OWNER.isNotBlank() && UpdateConfig.GITHUB_REPO.isNotBlank()) {
+            val apiUrl = "https://api.github.com/repos/${UpdateConfig.GITHUB_OWNER}/${UpdateConfig.GITHUB_REPO}/releases/latest"
+            val res = fetchGitHubReleaseFromApi(apiUrl = apiUrl)
+            if (res != null) return@withContext res
+        }
+
+        return@withContext null
+    }
+
+    private fun fetchJsonFromUrl(urlStr: String): RemoteVersionInfo? {
+        return runCatching {
             val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
                 connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
                 readTimeout = UpdateConfig.READ_TIMEOUT_MS
@@ -480,6 +495,73 @@ class AppUpdateController(
                 conn.disconnect()
             }
         }.getOrNull()
+    }
+
+    private fun fetchGitHubReleaseFromApi(apiUrl: String): RemoteVersionInfo? {
+        return runCatching {
+            val conn = (URL(apiUrl).openConnection() as HttpsURLConnection).apply {
+                connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
+                readTimeout = UpdateConfig.READ_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/vnd.github+json")
+                instanceFollowRedirects = true
+            }
+            try {
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+                if (!conn.url.protocol.equals("https", ignoreCase = true)) return@runCatching null
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+                val root = RemoteVersionParser.parseMap(body) ?: return@runCatching null
+                val tagName = (root["tag_name"] as? String) ?: "v1.0.0"
+                val name = (root["name"] as? String) ?: tagName
+                val releaseBody = (root["body"] as? String) ?: "New update available on GitHub."
+
+                val versionCode = extractVersionCodeFromTag(tagName)
+                val versionName = tagName.removePrefix("v").removePrefix("debug-apk-build-")
+
+                var apkUrl = ""
+                val assets = root["assets"] as? List<*>
+                if (assets != null) {
+                    for (a in assets) {
+                        val assetMap = a as? Map<*, *> ?: continue
+                        val assetName = (assetMap["name"] as? String).orEmpty()
+                        val downloadUrl = (assetMap["browser_download_url"] as? String).orEmpty()
+                        if (assetName.endsWith(".apk", ignoreCase = true) && RemoteVersionParser.isValidHttpsUrl(downloadUrl)) {
+                            apkUrl = downloadUrl
+                            break
+                        }
+                    }
+                }
+                if (apkUrl.isBlank()) {
+                    apkUrl = UpdateConfig.OFFICIAL_RELEASES_URL
+                }
+
+                val whatsNew = releaseBody.lines().map { it.trim().removePrefix("-").trim() }.filter { it.isNotBlank() }
+
+                RemoteVersionInfo(
+                    latestVersionCode = versionCode,
+                    latestVersionName = versionName.ifBlank { "Latest" },
+                    minSupportedVersionCode = 1,
+                    isMandatory = false,
+                    updatePriority = 3,
+                    whatsNew = if (whatsNew.isNotEmpty()) whatsNew else listOf(name, "Bug fixes and 250 level additions"),
+                    apkDownloadUrl = apkUrl,
+                    apkSha256 = "",
+                    playStoreUrl = UpdateConfig.OFFICIAL_RELEASES_URL
+                )
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun extractVersionCodeFromTag(tag: String): Int {
+        val parts = tag.split("-")
+        for (p in parts) {
+            val num = p.toIntOrNull()
+            if (num != null && num > 0 && num < 10000) return num
+        }
+        return BuildConfig.VERSION_CODE + 1
     }
 
     private fun hasInstallPermissionInManifest(): Boolean {
