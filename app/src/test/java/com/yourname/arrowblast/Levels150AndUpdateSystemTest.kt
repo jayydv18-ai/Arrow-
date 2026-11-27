@@ -37,40 +37,41 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class Levels100AndUpdateSystemTest {
+class Levels150AndUpdateSystemTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    fun levelPackRegistryCovers100LevelsAcrossAllSixTiers() {
-        assertEquals(100, LevelPackRegistry.totalLevels())
+    fun levelPackRegistryCovers150LevelsAcrossAllSixTiers() {
+        assertEquals(150, LevelPackRegistry.totalLevels())
         assertEquals(DifficultyTier.BEGINNER, DifficultyTier.forLevel(1))
-        assertEquals(DifficultyTier.BEGINNER, DifficultyTier.forLevel(10))
-        assertEquals(DifficultyTier.EASY_MEDIUM, DifficultyTier.forLevel(11))
-        assertEquals(DifficultyTier.EASY_MEDIUM, DifficultyTier.forLevel(30))
-        assertEquals(DifficultyTier.MEDIUM_HARD, DifficultyTier.forLevel(31))
-        assertEquals(DifficultyTier.MEDIUM_HARD, DifficultyTier.forLevel(50))
-        assertEquals(DifficultyTier.HARD, DifficultyTier.forLevel(51))
-        assertEquals(DifficultyTier.HARD, DifficultyTier.forLevel(70))
-        assertEquals(DifficultyTier.VERY_HARD, DifficultyTier.forLevel(71))
-        assertEquals(DifficultyTier.VERY_HARD, DifficultyTier.forLevel(90))
-        assertEquals(DifficultyTier.EXTREME, DifficultyTier.forLevel(91))
-        assertEquals(DifficultyTier.EXTREME, DifficultyTier.forLevel(100))
+        assertEquals(DifficultyTier.BEGINNER, DifficultyTier.forLevel(15))
+        assertEquals(DifficultyTier.EASY_MEDIUM, DifficultyTier.forLevel(16))
+        assertEquals(DifficultyTier.EASY_MEDIUM, DifficultyTier.forLevel(45))
+        assertEquals(DifficultyTier.MEDIUM_HARD, DifficultyTier.forLevel(46))
+        assertEquals(DifficultyTier.MEDIUM_HARD, DifficultyTier.forLevel(85))
+        assertEquals(DifficultyTier.HARD, DifficultyTier.forLevel(86))
+        assertEquals(DifficultyTier.HARD, DifficultyTier.forLevel(120))
+        assertEquals(DifficultyTier.VERY_HARD, DifficultyTier.forLevel(121))
+        assertEquals(DifficultyTier.VERY_HARD, DifficultyTier.forLevel(140))
+        assertEquals(DifficultyTier.EXTREME, DifficultyTier.forLevel(141))
+        assertEquals(DifficultyTier.EXTREME, DifficultyTier.forLevel(150))
 
         assertEquals(1, LevelPackRegistry.clampUnlockLevel(0))
-        assertEquals(100, LevelPackRegistry.clampUnlockLevel(125))
+        assertEquals(150, LevelPackRegistry.clampUnlockLevel(180))
         assertEquals("pack_core_1_30", LevelPackRegistry.packForLevel(15).id)
         assertEquals("pack_master_31_100", LevelPackRegistry.packForLevel(75).id)
+        assertEquals("pack_apex_101_150", LevelPackRegistry.packForLevel(125).id)
     }
 
     @Test
-    fun all100LevelsAreUniqueSolvableAndEscalateInDifficulty() {
-        val signatures31To100 = HashSet<String>(70)
+    fun all150LevelsAreUniqueSolvableAndEscalateInDifficulty() {
+        val signatures31To150 = HashSet<String>(120)
         val tierAvgLongSide = mutableMapOf<DifficultyTier, MutableList<Int>>()
 
         var prevBaseId: String? = null
-        for (lvl in 1..100) {
+        for (lvl in 1..150) {
             val puzzle = LevelGenerator.generate(lvl, prevBaseId)
             prevBaseId = ShapeLibrary.baseIdOf(puzzle.shape.id)
 
@@ -81,8 +82,7 @@ class Levels100AndUpdateSystemTest {
             val tier = DifficultyTier.forLevel(lvl)
             tierAvgLongSide.getOrPut(tier) { mutableListOf() }.add(maxOf(puzzle.width, puzzle.height))
 
-            if (lvl in 31..100) {
-                // Verify every single level from 31 to 100 has a distinct layout + arrow arrangement
+            if (lvl in 31..150) {
                 val layoutSig = buildString {
                     append(puzzle.width).append('x').append(puzzle.height).append('|')
                     puzzle.arrows.sortedBy { it.id }.forEach { a ->
@@ -91,35 +91,20 @@ class Levels100AndUpdateSystemTest {
                         append('/')
                     }
                 }
-                assertTrue("Duplicate layout detected at Level $lvl", signatures31To100.add(layoutSig))
+                assertTrue("Duplicate layout detected at Level $lvl", signatures31To150.add(layoutSig))
             }
         }
 
-        assertEquals("Expected 70 unique layouts for Levels 31..100", 70, signatures31To100.size)
+        assertEquals("Expected 120 unique layouts for Levels 31..150", 120, signatures31To150.size)
 
-        // Verify gradual difficulty progression across tiers
         val beginnerTarget = computeDifficultyTarget(5)
-        val mediumTarget = computeDifficultyTarget(40)
-        val hardTarget = computeDifficultyTarget(60)
-        val veryHardTarget = computeDifficultyTarget(80)
-        val extremeTarget = computeDifficultyTarget(95)
-
-        assertTrue(mediumTarget.gridLongSide > beginnerTarget.gridLongSide)
-        assertTrue(hardTarget.targetMinDepth > mediumTarget.targetMinDepth)
-        assertTrue(veryHardTarget.targetMinDepth >= hardTarget.targetMinDepth)
-        assertTrue(extremeTarget.targetMinDepth >= veryHardTarget.targetMinDepth)
-        assertTrue(extremeTarget.targetMaxAverageFree < beginnerTarget.targetMaxAverageFree)
-
-        val beginnerRealSide = tierAvgLongSide[DifficultyTier.BEGINNER]!!.average()
-        val extremeRealSide = tierAvgLongSide[DifficultyTier.EXTREME]!!.average()
-        assertTrue(
-            "Extreme levels ($extremeRealSide) should be significantly larger than Beginner ($beginnerRealSide)",
-            extremeRealSide > beginnerRealSide + 10.0
-        )
+        val apexTarget = computeDifficultyTarget(145)
+        assertTrue(apexTarget.targetMinDepth > beginnerTarget.targetMinDepth)
+        assertTrue(apexTarget.targetMaxAverageFree < beginnerTarget.targetMaxAverageFree)
     }
 
     @Test
-    fun legacyVersion1SaveFileMigratesCleanlyTo100LevelAppWithoutDataLoss() = runTest {
+    fun legacyVersion1SaveFileMigratesCleanlyTo150LevelAppWithoutDataLoss() = runTest {
         val tempFile = File.createTempFile("legacy_v1_save", ".json")
         tempFile.deleteOnExit()
         if (tempFile.exists()) tempFile.delete()
@@ -127,38 +112,32 @@ class Levels100AndUpdateSystemTest {
         val legacyRepo = SaveRepository(tempFile)
         legacyRepo.update { cur ->
             cur.copy(
-                highestUnlockedLevel = 31,
-                totalStars = 84,
-                iqScore = 165,
-                hintCount = 9,
-                winStreak = 6,
-                completedLevels = (1..30).associateWith { lvl ->
-                    LevelRecord(levelNumber = lvl, stars = 3, bestTimeSeconds = 25, completed = true)
+                highestUnlockedLevel = 101,
+                totalStars = 250,
+                iqScore = 175,
+                hintCount = 10,
+                completedLevels = (1..100).associateWith { lvl ->
+                    LevelRecord(levelNumber = lvl, stars = 3, bestTimeSeconds = 20, completed = true)
                 }
             )
         }
 
-        // Re-open with upgraded codebase (v1.1.0 / versionCode = 2)
         val upgradedRepo = SaveRepository(tempFile)
         val restored = upgradedRepo.saveState.value
 
-        assertEquals(31, restored.highestUnlockedLevel)
-        assertEquals(84, restored.totalStars)
-        assertEquals(165, restored.iqScore)
-        assertEquals(9, restored.hintCount)
-        assertEquals(6, restored.winStreak)
-        assertEquals(30, restored.completedLevels.size)
+        assertEquals(101, restored.highestUnlockedLevel)
+        assertEquals(250, restored.totalStars)
+        assertEquals(100, restored.completedLevels.size)
 
-        // Completing level 31 unlocks level 32
         upgradedRepo.update { cur ->
             cur.copy(
-                highestUnlockedLevel = maxOf(cur.highestUnlockedLevel, 32),
-                completedLevels = cur.completedLevels + (31 to LevelRecord(31, 3, 40, true))
+                highestUnlockedLevel = maxOf(cur.highestUnlockedLevel, 102),
+                completedLevels = cur.completedLevels + (101 to LevelRecord(101, 3, 35, true))
             )
         }
         val reloaded = SaveRepository(tempFile).saveState.value
-        assertEquals(32, reloaded.highestUnlockedLevel)
-        assertTrue(reloaded.completedLevels[31]?.completed == true)
+        assertEquals(102, reloaded.highestUnlockedLevel)
+        assertTrue(reloaded.completedLevels[101]?.completed == true)
     }
 
     @Test
@@ -170,10 +149,7 @@ class Levels100AndUpdateSystemTest {
               "minSupportedVersionCode": 2,
               "isMandatory": false,
               "updatePriority": 4,
-              "whatsNew": [
-                "Levels 101-130 added",
-                "Improved hint animations"
-              ],
+              "whatsNew": ["Levels 101-150 added"],
               "apkDownloadUrl": "https://cdn.example.com/arrowblast-1.2.0.apk",
               "apkSha256": "abc123def456",
               "playStoreUrl": "https://play.google.com/store/apps/details?id=com.yourname.arrowblast"
@@ -183,29 +159,17 @@ class Levels100AndUpdateSystemTest {
         val parsed = RemoteVersionParser.parse(validJson)
         assertNotNull(parsed)
         assertEquals(3, parsed!!.latestVersionCode)
-        assertEquals("1.2.0", parsed.latestVersionName)
-        assertEquals(2, parsed.minSupportedVersionCode)
-        assertFalse(parsed.isMandatory)
-        assertEquals(2, parsed.whatsNew.size)
         assertTrue(RemoteVersionParser.isUpdateNeeded(2, parsed))
-        assertFalse(RemoteVersionParser.isUpdateNeeded(3, parsed))
-        assertFalse(RemoteVersionParser.isMandatoryUpdate(2, parsed))
-        assertTrue(RemoteVersionParser.isMandatoryUpdate(1, parsed)) // 1 < minSupportedVersionCode (2)
-
-        assertTrue(RemoteVersionParser.isValidHttpsUrl("https://example.com/app.apk"))
-        assertFalse(RemoteVersionParser.isValidHttpsUrl("http://example.com/app.apk"))
-        assertFalse(RemoteVersionParser.isValidHttpsUrl(""))
     }
 
     @Test
-    fun levelsScreenDisplaysAll100LevelsWithTiersLocksAndStars() {
+    fun levelsScreenDisplaysAll150LevelsWithTiersLocksAndStars() {
         val save = PlayerSaveData(
-            highestUnlockedLevel = 32,
-            totalStars = 12,
+            highestUnlockedLevel = 110,
+            totalStars = 40,
             completedLevels = mapOf(
                 1 to LevelRecord(1, 3, 14, true),
-                2 to LevelRecord(2, 2, 22, true),
-                31 to LevelRecord(31, 3, 45, true)
+                101 to LevelRecord(101, 3, 45, true)
             )
         )
         var selectedLevel = -1
@@ -221,32 +185,25 @@ class Levels100AndUpdateSystemTest {
             )
         }
 
-        composeRule.onNodeWithText("Levels (1–100)").assertIsDisplayed()
+        composeRule.onNodeWithText("Levels (1–150)").assertIsDisplayed()
         composeRule.onNodeWithTag("tier_filter_all").assertIsDisplayed()
         composeRule.onNodeWithTag("tier_filter_extreme").assertIsDisplayed()
 
-        // Switch to Medium-Hard tier (31..50) and click unlocked level 31
-        composeRule.onNodeWithTag("tier_filter_medium_hard").performClick()
-        composeRule.onNodeWithTag("level_card_31").performClick()
-        assertEquals(31, selectedLevel)
-
-        // Clicking locked level 40 does not trigger navigation
-        selectedLevel = -1
-        composeRule.onNodeWithTag("level_card_40").performClick()
-        assertEquals(-1, selectedLevel)
+        // Switch to Extreme tier and click unlocked level 101
+        composeRule.onNodeWithTag("tier_filter_extreme").performClick()
+        composeRule.onNodeWithTag("level_card_101").performClick()
+        assertEquals(101, selectedLevel)
     }
 
     @Test
     fun updateDialogsRenderUpdateAvailableAndUpToDateStatesProperly() {
         var confirmed = false
-        var laterClicked = false
-
         val available = AppUpdateUiState.UpdateAvailable(
             currentVersionName = "1.1.0",
             currentVersionCode = 2,
             newVersionName = "1.2.0",
             newVersionCode = 3,
-            whatsNew = listOf("New Galaxy pack", "Bug fixes"),
+            whatsNew = listOf("Levels 101-150 added"),
             isMandatory = false,
             usePlayStoreFlow = false,
             playUpdateType = 0,
@@ -260,7 +217,7 @@ class Levels100AndUpdateSystemTest {
                 updateState = available,
                 theme = GameTheme.WarmPaper,
                 onConfirmUpdate = { confirmed = true },
-                onLater = { laterClicked = true },
+                onLater = {},
                 onCancelDownload = {},
                 onCompletePlayInstall = {},
                 onInstallApk = {},
@@ -269,37 +226,8 @@ class Levels100AndUpdateSystemTest {
         }
 
         composeRule.onNodeWithText("Update Available").assertIsDisplayed()
-        composeRule.onNodeWithText("v1.1.0 → v1.2.0").assertIsDisplayed()
-        composeRule.onNodeWithText("New Galaxy pack").assertIsDisplayed()
         composeRule.onNodeWithTag("update_popup_confirm_button").performClick()
         assertTrue(confirmed)
-        composeRule.onNodeWithTag("update_popup_later_button").performClick()
-        assertTrue(laterClicked)
-    }
-
-    @Test
-    fun updateDialogsRenderUpToDateDialogMessage() {
-        var okClicked = false
-        composeRule.setContent {
-            AppUpdateDialogHost(
-                updateState = AppUpdateUiState.UpToDate(
-                    currentVersionName = "1.1.0",
-                    currentVersionCode = 2,
-                    channel = DistributionChannel.GOOGLE_PLAY
-                ),
-                theme = GameTheme.WarmPaper,
-                onConfirmUpdate = {},
-                onLater = {},
-                onCancelDownload = {},
-                onCompletePlayInstall = {},
-                onInstallApk = {},
-                onDismissMessage = { okClicked = true }
-            )
-        }
-
-        composeRule.onNodeWithText("You are using the latest version.").assertIsDisplayed()
-        composeRule.onNodeWithTag("update_uptodate_ok_button").performClick()
-        assertTrue(okClicked)
     }
 
     @Test

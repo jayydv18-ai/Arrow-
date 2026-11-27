@@ -384,11 +384,7 @@ fun GameBoardCanvas(
 
                 // Draw active arrows
                 for (arrow in arrows) {
-                    val color = if (isColorfulMode) {
-                        theme.arrowPalette[arrow.colorIndex % theme.arrowPalette.size]
-                    } else {
-                        theme.classicArrow
-                    }
+                    val color = Color.Black
 
                     val blockedState = blockedMap[arrow.id]
                     val isHint = hintHighlight?.arrowId == arrow.id
@@ -428,11 +424,7 @@ fun GameBoardCanvas(
                 for (fly in flyingArrows) {
                     val elapsed = (nowNs - fly.startTimeNs).coerceAtLeast(0L)
                     val t = (elapsed.toFloat() / fly.durationNs.toFloat()).coerceIn(0f, 1f)
-                    val baseColor = if (isColorfulMode) {
-                        theme.arrowPalette[fly.arrow.colorIndex % theme.arrowPalette.size]
-                    } else {
-                        theme.classicArrow
-                    }
+                    val baseColor = Color.Black
                     drawSlitheringSnakeArrow(
                         fly = fly,
                         t = t,

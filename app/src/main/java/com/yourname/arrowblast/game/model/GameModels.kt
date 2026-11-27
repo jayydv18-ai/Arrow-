@@ -202,7 +202,7 @@ fun computeDifficultyTarget(levelNumber: Int): DifficultyProfile {
         )
     }
 
-    // Levels 31..100+ progressive escalation across Medium-Hard -> Hard -> Very Hard -> Extreme
+    // Levels 31..150 progressive escalation across Medium-Hard -> Hard -> Very Hard -> Extreme -> Apex
     val (baseGrid, minLen, maxLen, initFreeMax, maxAvgFree, minDepth) = when {
         lvl <= 50 -> {
             // Medium to Hard
@@ -240,16 +240,28 @@ fun computeDifficultyTarget(levelNumber: Int): DifficultyProfile {
                 minDepth = 22 + (t * 5.0).toInt()
             )
         }
-        else -> {
-            // Extreme (91..100+)
-            val t = ((lvl - 91).coerceAtMost(9)) / 9.0
+        lvl <= 120 -> {
+            // Extreme (91..120)
+            val t = (lvl - 91) / 29.0
             DifficultyParams(
-                grid = if (lvl >= 95) 40 else 39,
-                minLen = 8 + if (lvl >= 96) 2 else 1,
+                grid = 39,
+                minLen = 8,
                 maxLen = 52 + (t * 10.0).toInt(),
-                initFreeMax = if (lvl >= 96) 1 else 2,
-                maxAvgFree = 1.24 - t * 0.08,
-                minDepth = 27 + (t * 8.0).toInt()
+                initFreeMax = 1,
+                maxAvgFree = 1.20 - t * 0.10,
+                minDepth = 28 + (t * 6.0).toInt()
+            )
+        }
+        else -> {
+            // Apex Extreme (121..150+)
+            val t = ((lvl - 121).coerceAtMost(29)) / 29.0
+            DifficultyParams(
+                grid = 40,
+                minLen = 8,
+                maxLen = 64,
+                initFreeMax = 1,
+                maxAvgFree = 1.08 - t * 0.06,
+                minDepth = 34 + (t * 8.0).toInt()
             )
         }
     }
