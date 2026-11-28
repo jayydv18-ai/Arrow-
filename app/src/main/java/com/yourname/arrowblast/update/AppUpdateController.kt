@@ -197,7 +197,7 @@ class AppUpdateController(
                     return@launch
                 }
 
-                if (RemoteVersionParser.isUpdateNeeded(BuildConfig.VERSION_CODE, remote)) {
+                if (RemoteVersionParser.isUpdateNeeded(BuildConfig.VERSION_CODE, remote, BuildConfig.VERSION_NAME)) {
                     val mandatory = RemoteVersionParser.isMandatoryUpdate(BuildConfig.VERSION_CODE, remote)
                     if (!isManual && !mandatory && dismissedVersionCodeInSession == remote.latestVersionCode) {
                         return@launch
@@ -216,7 +216,8 @@ class AppUpdateController(
                         playUpdateType = if (mandatory) AppUpdateType.IMMEDIATE else AppUpdateType.FLEXIBLE,
                         apkDownloadUrl = remote.apkDownloadUrl,
                         apkSha256 = remote.apkSha256,
-                        playStoreUrl = remote.playStoreUrl
+                        playStoreUrl = remote.playStoreUrl,
+                        apkSizeBytes = remote.apkSizeBytes
                     )
                     return@launch
                 }
@@ -268,17 +269,12 @@ class AppUpdateController(
             else -> UpdateConfig.PLAY_STORE_URL
         }
 
-        // Only use in-app APK file installer if this sideload build explicitly declares REQUEST_INSTALL_PACKAGES.
-        // Play Store compliant builds stay free of REQUEST_INSTALL_PACKAGES and hand off to HTTPS browser/Play Store.
+        // Check if device requires permission to install apps from this source
         if (RemoteVersionParser.isValidHttpsUrl(available.apkDownloadUrl) && hasInstallPermissionInManifest()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }
-                _updateState.value = AppUpdateUiState.Error(
-                    "Allow 'Install unknown apps' in Settings, then tap Update again."
+                requestInstallPermission(available)
+                _updateState.value = AppUpdateUiState.PermissionRequired(
+                    pendingUpdate = available
                 )
                 return
             }
@@ -290,6 +286,16 @@ class AppUpdateController(
         } else {
             openExternalUrl(targetUrl)
             _updateState.value = AppUpdateUiState.Idle
+        }
+    }
+
+    fun requestInstallPermission(available: AppUpdateUiState.UpdateAvailable) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
         }
     }
 
@@ -360,7 +366,7 @@ class AppUpdateController(
                 progressPercent = 0,
                 bytesDownloaded = 0L,
                 totalBytes = -1L,
-                statusText = "Connecting to HTTPS download server..."
+                statusText = "Connecting to download server..."
             )
 
             val result = withContext(Dispatchers.IO) {
@@ -369,46 +375,70 @@ class AppUpdateController(
                     val outFile = File(dir, "arrowblast-v$versionCode.apk")
                     if (outFile.exists()) outFile.delete()
 
-                    val conn = (URL(url).openConnection() as HttpsURLConnection).apply {
-                        connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
-                        readTimeout = UpdateConfig.READ_TIMEOUT_MS
-                        instanceFollowRedirects = true
-                        requestMethod = "GET"
+                    var currentUrl = url
+                    var redirectCount = 0
+                    var conn: HttpsURLConnection
+                    var total = -1L
+                    var input: BufferedInputStream? = null
+
+                    while (true) {
+                        val parsedUrl = URL(currentUrl)
+                        if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                            error("Insecure redirect blocked: ${parsedUrl.protocol}")
+                        }
+                        conn = (parsedUrl.openConnection() as HttpsURLConnection).apply {
+                            connectTimeout = UpdateConfig.CONNECT_TIMEOUT_MS
+                            readTimeout = UpdateConfig.READ_TIMEOUT_MS
+                            instanceFollowRedirects = false
+                            requestMethod = "GET"
+                            setRequestProperty("User-Agent", "ArrowBlast-Android/${BuildConfig.VERSION_NAME}")
+                            setRequestProperty("Accept", "application/octet-stream, application/vnd.android.package-archive, */*")
+                        }
+
+                        val code = conn.responseCode
+                        if (code in listOf(HttpURLConnection.HTTP_MOVED_PERM, HttpURLConnection.HTTP_MOVED_TEMP, 307, 308)) {
+                            val location = conn.getHeaderField("Location") ?: error("Redirect missing Location header")
+                            conn.disconnect()
+                            redirectCount++
+                            if (redirectCount > 8) error("Too many redirects")
+                            currentUrl = location
+                            continue
+                        }
+
+                        if (code !in 200..299) {
+                            conn.disconnect()
+                            error("Server returned HTTP $code")
+                        }
+
+                        total = conn.contentLengthLong
+                        input = BufferedInputStream(conn.inputStream)
+                        break
                     }
 
                     try {
-                        val code = conn.responseCode
-                        if (code !in 200..299) {
-                            error("Server returned HTTP $code")
-                        }
-                        if (!conn.url.protocol.equals("https", ignoreCase = true)) {
-                            error("Insecure redirect blocked")
-                        }
-
-                        val total = conn.contentLengthLong
                         val digest = if (expectedSha256.isNotBlank()) MessageDigest.getInstance("SHA-256") else null
-                        val buf = ByteArray(16 * 1024)
+                        val buf = ByteArray(32 * 1024)
                         var downloaded = 0L
                         var lastUiUpdateMs = 0L
 
-                        BufferedInputStream(conn.inputStream).use { input ->
+                        input!!.use { inStream ->
                             FileOutputStream(outFile).use { output ->
                                 while (true) {
-                                    val n = input.read(buf)
+                                    val n = inStream.read(buf)
                                     if (n < 0) break
                                     output.write(buf, 0, n)
                                     digest?.update(buf, 0, n)
                                     downloaded += n
 
                                     val nowMs = System.currentTimeMillis()
-                                    if (nowMs - lastUiUpdateMs >= 120L) {
+                                    if (nowMs - lastUiUpdateMs >= 80L || (total > 0L && downloaded == total)) {
                                         lastUiUpdateMs = nowMs
                                         val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else null
                                         _updateState.value = AppUpdateUiState.Downloading(
                                             progressPercent = pct,
                                             bytesDownloaded = downloaded,
                                             totalBytes = total,
-                                            statusText = if (pct != null) "Downloading APK ($pct%)..." else "Downloading APK..."
+                                            statusText = if (pct != null) "Downloading update ($pct%)..." else "Downloading update..."
                                         )
                                     }
                                 }
@@ -420,7 +450,7 @@ class AppUpdateController(
                             val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
                             if (!actualHex.equals(expectedSha256.trim(), ignoreCase = true)) {
                                 outFile.delete()
-                                error("APK checksum verification failed")
+                                error("APK checksum verification failed. File integrity check failed.")
                             }
                         }
 
@@ -438,7 +468,10 @@ class AppUpdateController(
                 )
             }.onFailure { err ->
                 _updateState.value = AppUpdateUiState.Error(
-                    err.message ?: "Failed to download update APK."
+                    message = err.message ?: "Failed to download update APK.",
+                    retryAction = {
+                        downloadApkWithProgress(url, versionCode, expectedSha256)
+                    }
                 )
             }
         }
@@ -504,6 +537,7 @@ class AppUpdateController(
                 readTimeout = UpdateConfig.READ_TIMEOUT_MS
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "ArrowBlast-Android/${BuildConfig.VERSION_NAME}")
                 instanceFollowRedirects = true
             }
             try {
@@ -524,58 +558,15 @@ class AppUpdateController(
                 if (code != HttpURLConnection.HTTP_OK) return@runCatching null
                 if (!conn.url.protocol.equals("https", ignoreCase = true)) return@runCatching null
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-
-                val root = RemoteVersionParser.parseMap(body) ?: return@runCatching null
-                val tagName = (root["tag_name"] as? String) ?: "v1.0.0"
-                val name = (root["name"] as? String) ?: tagName
-                val releaseBody = (root["body"] as? String) ?: "New update available on GitHub."
-
-                val versionCode = extractVersionCodeFromTag(tagName)
-                val versionName = tagName.removePrefix("v").removePrefix("debug-apk-build-")
-
-                var apkUrl = ""
-                val assets = root["assets"] as? List<*>
-                if (assets != null) {
-                    for (a in assets) {
-                        val assetMap = a as? Map<*, *> ?: continue
-                        val assetName = (assetMap["name"] as? String).orEmpty()
-                        val downloadUrl = (assetMap["browser_download_url"] as? String).orEmpty()
-                        if (assetName.endsWith(".apk", ignoreCase = true) && RemoteVersionParser.isValidHttpsUrl(downloadUrl)) {
-                            apkUrl = downloadUrl
-                            break
-                        }
-                    }
-                }
-                if (apkUrl.isBlank()) {
-                    apkUrl = UpdateConfig.OFFICIAL_RELEASES_URL
-                }
-
-                val whatsNew = releaseBody.lines().map { it.trim().removePrefix("-").trim() }.filter { it.isNotBlank() }
-
-                RemoteVersionInfo(
-                    latestVersionCode = versionCode,
-                    latestVersionName = versionName.ifBlank { "Latest" },
-                    minSupportedVersionCode = 1,
-                    isMandatory = false,
-                    updatePriority = 3,
-                    whatsNew = if (whatsNew.isNotEmpty()) whatsNew else listOf(name, "Bug fixes and 250 level additions"),
-                    apkDownloadUrl = apkUrl,
-                    apkSha256 = "",
-                    playStoreUrl = UpdateConfig.OFFICIAL_RELEASES_URL
+                RemoteVersionParser.parseGitHubRelease(
+                    json = body,
+                    currentVersionCode = BuildConfig.VERSION_CODE,
+                    currentVersionName = BuildConfig.VERSION_NAME
                 )
             } finally {
                 conn.disconnect()
             }
         }.getOrNull()
-    }
-
-    private fun extractVersionCodeFromTag(tag: String): Int {
-        val parts = tag.split("-")
-        for (p in parts) {
-            val num = p.toIntOrNull()
-            if (num != null && num > 0 && num < 10000) return num
-        }
-        return BuildConfig.VERSION_CODE + 1
     }
 
     private fun hasInstallPermissionInManifest(): Boolean {

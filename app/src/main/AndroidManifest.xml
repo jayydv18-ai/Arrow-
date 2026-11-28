@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network permissions used exclusively for optional Unity Rewarded Ads -->
+    <!-- Network permissions used for GitHub updates and optional Unity Rewarded Ads -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- In-app APK updates via Android Package Installer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Requested at runtime only if the user enables the optional daily reminder toggle -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

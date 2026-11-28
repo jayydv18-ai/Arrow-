@@ -91,8 +91,12 @@ jobs:
           REPO_NAME="${{ github.event.repository.name }}"
           SAFE_REPO_NAME=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
           RUN_NUM="${{ github.run_number }}"
-          RELEASE_ASSET_NAME="${SAFE_REPO_NAME}-release-v1.5.0-build-${RUN_NUM}.apk"
-          DEBUG_ASSET_NAME="${SAFE_REPO_NAME}-debug-v1.5.0-build-${RUN_NUM}.apk"
+          VERSION_CODE=$(grep 'versionCode =' app/build.gradle.kts | head -n 1 | awk '{print $3}')
+          VERSION_NAME=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | tr -d '"' | awk '{print $3}')
+          echo "Building release for Version: $VERSION_NAME (versionCode: $VERSION_CODE)"
+
+          RELEASE_ASSET_NAME="${SAFE_REPO_NAME}-release-v${VERSION_NAME}-build-${RUN_NUM}.apk"
+          DEBUG_ASSET_NAME="${SAFE_REPO_NAME}-debug-v${VERSION_NAME}-build-${RUN_NUM}.apk"
 
           RELEASE_DEST="release_asset_dir/$RELEASE_ASSET_NAME"
           DEBUG_DEST="release_asset_dir/$DEBUG_ASSET_NAME"
@@ -105,10 +109,17 @@ jobs:
             exit 1
           fi
 
+          RELEASE_SHA256=$(sha256sum "$RELEASE_DEST" | awk '{print $1}')
+          DEBUG_SHA256=$(sha256sum "$DEBUG_DEST" | awk '{print $1}')
+
           echo "release_asset_path=$RELEASE_DEST" >> $GITHUB_OUTPUT
           echo "release_asset_name=$RELEASE_ASSET_NAME" >> $GITHUB_OUTPUT
           echo "debug_asset_path=$DEBUG_DEST" >> $GITHUB_OUTPUT
           echo "debug_asset_name=$DEBUG_ASSET_NAME" >> $GITHUB_OUTPUT
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+          echo "release_sha256=$RELEASE_SHA256" >> $GITHUB_OUTPUT
+          echo "debug_sha256=$DEBUG_SHA256" >> $GITHUB_OUTPUT
           echo "Prepared release assets: $RELEASE_DEST and $DEBUG_DEST"
 
       - name: Publish APKs to GitHub Releases
@@ -118,8 +129,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh --version
-          TAG_NAME="release-v1.5.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          RELEASE_TITLE="Arrow Blast v1.5.0 (Build #${{ github.run_number }})"
+          RUN_NUM="${{ github.run_number }}"
+          VERSION_NAME="${{ steps.prepare_asset.outputs.version_name }}"
+          VERSION_CODE="${{ steps.prepare_asset.outputs.version_code }}"
+          RELEASE_SHA256="${{ steps.prepare_asset.outputs.release_sha256 }}"
+          DEBUG_SHA256="${{ steps.prepare_asset.outputs.debug_sha256 }}"
+
+          TAG_NAME="release-v${VERSION_NAME}-build-${RUN_NUM}-${{ github.run_attempt }}"
+          RELEASE_TITLE="Arrow Blast v${VERSION_NAME} (Build #${RUN_NUM})"
           TARGET_COMMIT="${{ github.sha }}"
           REL_PATH="${{ steps.prepare_asset.outputs.release_asset_path }}"
           REL_NAME="${{ steps.prepare_asset.outputs.release_asset_name }}"
@@ -131,13 +148,15 @@ jobs:
             exit 1
           fi
 
-          cat << 'EOF' > release_notes.md
-          ### Arrow Blast v1.5.0 Release
+          cat << EOF > release_notes.md
+          ### Arrow Blast v${VERSION_NAME} Release (Build #${RUN_NUM})
           - **In-Place Seamless Update**: Signed with consistent, permanent repository keystore. Installs directly over existing installations without requiring uninstall or resetting data.
           - **100% Data Preservation**: Dual-layer persistent storage (Android SharedPreferences + Atomic JSON) protects all 250 unlocked levels, completed level records, stars, coins, hints, themes, and settings.
           - **Safe Migrations**: Schema v2 backward compatibility ensures older save files seamlessly migrate without data loss.
           - **Package ID**: com.yourname.arrowblast
-          - **Version**: 1.5.0 (versionCode 6)
+          - **Version**: ${VERSION_NAME} (versionCode ${VERSION_CODE})
+          - **SHA-256 (Release)**: ${RELEASE_SHA256}
+          - **SHA-256 (Debug)**: ${DEBUG_SHA256}
           EOF
 
           echo "Creating GitHub Release $TAG_NAME..."

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -114,10 +115,21 @@ fun AppUpdateDialogHost(
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
+                        if (updateState.apkSizeBytes > 0L) {
+                            Spacer(Modifier.height(8.dp))
+                            val mb = updateState.apkSizeBytes / (1024f * 1024f)
+                            Text(
+                                text = "Download size: %.1f MB".format(mb),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = theme.accent
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
 
                         Text(
-                            text = "Your unlocked levels, stars, high score, and settings will remain safely preserved.",
+                            text = "Your unlocked levels, stars, high score, coins, and settings will remain safely preserved.",
                             style = MaterialTheme.typography.bodySmall,
                             color = theme.secondaryInk
                         )
@@ -133,7 +145,7 @@ fun AppUpdateDialogHost(
                         )
                     ) {
                         Text(
-                            text = "Update",
+                            text = "Update Now",
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -326,14 +338,81 @@ fun AppUpdateDialogHost(
             )
         }
 
+        is AppUpdateUiState.PermissionRequired -> {
+            AlertDialog(
+                onDismissRequest = onDismissMessage,
+                containerColor = theme.surface,
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Security,
+                            contentDescription = "Permission required",
+                            tint = theme.accent
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Permission Required",
+                            fontWeight = FontWeight.Bold,
+                            color = theme.onBackground
+                        )
+                    }
+                },
+                text = {
+                    Text(
+                        text = updateState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = theme.onBackground
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmUpdate(updateState.pendingUpdate) },
+                        modifier = Modifier.testTag("update_permission_grant_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = theme.accent,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Grant Permission", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissMessage) {
+                        Text("Later")
+                    }
+                }
+            )
+        }
+
         is AppUpdateUiState.Error -> {
             AlertDialog(
                 onDismissRequest = onDismissMessage,
                 containerColor = theme.surface,
-                title = { Text("Update Check", fontWeight = FontWeight.Bold, color = theme.onBackground) },
+                title = { Text("Update Notice", fontWeight = FontWeight.Bold, color = theme.onBackground) },
                 text = { Text(updateState.message, color = theme.onBackground) },
                 confirmButton = {
-                    TextButton(onClick = onDismissMessage) { Text("OK") }
+                    if (updateState.retryAction != null) {
+                        Button(
+                            onClick = { updateState.retryAction.invoke() },
+                            modifier = Modifier.testTag("update_error_retry_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = theme.accent,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("Retry", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onDismissMessage,
+                            modifier = Modifier.testTag("update_error_ok_button")
+                        ) { Text("OK") }
+                    }
+                },
+                dismissButton = {
+                    if (updateState.retryAction != null) {
+                        TextButton(onClick = onDismissMessage) { Text("Later") }
+                    }
                 }
             )
         }

@@ -120,7 +120,16 @@ fun ArrowBlastApp(viewModel: GameViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.setForeground(true)
-                Lifecycle.Event.ON_RESUME -> viewModel.updateController.checkForUpdates(isManual = false)
+                Lifecycle.Event.ON_RESUME -> {
+                    val curState = viewModel.updateController.updateState.value
+                    if (curState is com.yourname.arrowblast.update.AppUpdateUiState.PermissionRequired) {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && activity.packageManager.canRequestPackageInstalls()) {
+                            viewModel.updateController.startSelectedUpdate(curState.pendingUpdate)
+                        }
+                    } else {
+                        viewModel.updateController.checkForUpdates(isManual = false)
+                    }
+                }
                 Lifecycle.Event.ON_STOP -> viewModel.setForeground(false)
                 else -> Unit
             }
