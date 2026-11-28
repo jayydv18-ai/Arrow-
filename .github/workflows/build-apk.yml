@@ -51,7 +51,7 @@ jobs:
           ls -la arrowblast-release.jks
 
       - name: Run Unit Tests and Build Signed APKs
-        run: gradle :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug --no-configuration-cache --stacktrace --no-daemon
 
       - name: Verify Signed APKs
         run: |
@@ -131,18 +131,21 @@ jobs:
             exit 1
           fi
 
+          cat << 'EOF' > release_notes.md
+          ### Arrow Blast v1.5.0 Release
+          - **In-Place Seamless Update**: Signed with consistent, permanent repository keystore. Installs directly over existing installations without requiring uninstall or resetting data.
+          - **100% Data Preservation**: Dual-layer persistent storage (Android SharedPreferences + Atomic JSON) protects all 250 unlocked levels, completed level records, stars, coins, hints, themes, and settings.
+          - **Safe Migrations**: Schema v2 backward compatibility ensures older save files seamlessly migrate without data loss.
+          - **Package ID**: com.yourname.arrowblast
+          - **Version**: 1.5.0 (versionCode 6)
+          EOF
+
           echo "Creating GitHub Release $TAG_NAME..."
           gh release create "$TAG_NAME" \
             --title "$RELEASE_TITLE" \
             --target "$TARGET_COMMIT" \
             --latest \
-            --notes "### Arrow Blast v1.5.0 Release
-- **In-Place Seamless Update**: Signed with consistent, permanent repository keystore. Installs directly over existing installations without requiring uninstall or resetting data.
-- **100% Data Preservation**: Dual-layer persistent storage (Android SharedPreferences + Atomic JSON) protects all 250 unlocked levels, completed level records, stars, coins, hints, themes, and settings.
-- **Safe Migrations**: Schema v2 backward compatibility ensures older save files seamlessly migrate without data loss.
-- **Package ID**: \`com.yourname.arrowblast\`
-- **Version**: 1.5.0 (versionCode 6)
-- **Source Commit**: ${{ github.sha }}" \
+            --notes-file release_notes.md \
             "$REL_PATH#$REL_NAME" \
             "$DBG_PATH#$DBG_NAME"
 
