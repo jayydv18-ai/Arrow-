@@ -301,16 +301,18 @@ object SnakeExitPathBuilder {
         // Control point spacing ~1.35 cells for natural sinusoidal S-bends
         val step = 1.35f
         val numSteps = max(4, (totalExitTravel / step).toInt() + 2)
-        val ctrl = ArrayList<Pair<Float, Float>>(numSteps + 2)
+        val ctrl = ArrayList<Pair<Float, Float>>(numSteps + 3)
 
         // Ghost entry control point behind head ensures exit tangent at head equals (fwdX, fwdY)
         ctrl.add((hx - fwdX * step) to (hy - fwdY * step))
         ctrl.add(hx to hy)
+        // Collinear forward point guarantees tangent at (hx, hy) points strictly along (fwdX, fwdY)
+        ctrl.add((hx + fwdX * step) to (hy + fwdY * step))
 
-        for (i in 1..numSteps) {
+        for (i in 2..numSteps) {
             val d = min(totalExitTravel + 0.5f, i * step)
             // Ramp envelope: 0 at head -> full smoothly over ~1.4 cells
-            val ramp = (d / 1.4f).coerceIn(0f, 1f)
+            val ramp = ((d - step) / 1.4f).coerceIn(0f, 1f)
             val smoothRamp = ramp * ramp * (3f - 2f * ramp)
             val amp = if (d <= distToEdge + 0.1f) {
                 profile.boardAmplitude
@@ -318,7 +320,7 @@ object SnakeExitPathBuilder {
                 val blend = ((d - distToEdge) / 1.5f).coerceIn(0f, 1f)
                 profile.boardAmplitude + (profile.offBoardAmplitude - profile.boardAmplitude) * blend
             }
-            val wave = sin((d / profile.wavelengthCells) * Math.PI * 2.0).toFloat()
+            val wave = sin(((d - step) / profile.wavelengthCells) * Math.PI * 2.0).toFloat()
             val lat = profile.sign * amp * smoothRamp * wave
             ctrl.add((hx + fwdX * d + perpX * lat) to (hy + fwdY * d + perpY * lat))
         }

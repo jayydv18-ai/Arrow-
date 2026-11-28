@@ -278,7 +278,7 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("setting_check_updates_button")
+                    .testTag("settings_check_updates")
                     .clickable(enabled = !isChecking) { onCheckForUpdates() }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,

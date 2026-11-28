@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.yourname.arrowblast.data.save.PlayerSaveData
 import com.yourname.arrowblast.data.save.SaveRepository
 import com.yourname.arrowblast.data.settings.GameTheme
@@ -170,10 +171,10 @@ class Levels250AndUpdateSystemTest {
 
         composeRule.onNodeWithText("Levels (1–250)").assertIsDisplayed()
         composeRule.onNodeWithTag("tier_filter_all").assertIsDisplayed()
-        composeRule.onNodeWithTag("tier_filter_extreme").assertIsDisplayed()
+        composeRule.onNodeWithTag("tier_filter_extreme").performScrollTo().assertIsDisplayed()
 
         // Switch to Very Hard / Extreme tier and click unlocked level 181
-        composeRule.onNodeWithTag("tier_filter_very_hard").performClick()
+        composeRule.onNodeWithTag("tier_filter_very_hard").performScrollTo().performClick()
         composeRule.onNodeWithTag("level_card_181").performClick()
         assertEquals(181, selectedLevel)
     }
@@ -237,8 +238,8 @@ class Levels250AndUpdateSystemTest {
             )
         }
 
-        composeRule.onNodeWithText("App Updates").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_check_updates").performClick()
+        composeRule.onNodeWithText("App Updates").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_check_updates").performScrollTo().performClick()
         assertTrue(checkClicked)
     }
 }
