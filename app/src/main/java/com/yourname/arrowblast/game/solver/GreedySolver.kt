@@ -123,6 +123,7 @@ object GreedySolver {
 
         // Track last blocker depth along ray for chain depth calculation
         val directBlockers = HashMap<Int, Set<Int>>(arrows.size * 2)
+        val reverseBlockers = HashMap<Int, MutableList<Int>>(arrows.size * 2)
         for (a in arrows) {
             val blockers = HashSet<Int>()
             val dir = a.headDirection
@@ -143,6 +144,7 @@ object GreedySolver {
                         )
                     }
                     blockers.add(occ)
+                    reverseBlockers.getOrPut(occ) { ArrayList() }.add(a.id)
                 }
                 x += dir.dx
                 y += dir.dy
@@ -195,11 +197,11 @@ object GreedySolver {
             var chosen = freeBatch.first()
             var bestUnblocks = -1
             for (candidate in freeBatch) {
+                val dependents = reverseBlockers[candidate.id]
                 var unblocks = 0
-                for (other in remaining.values) {
-                    if (other.id != candidate.id) {
-                        val b = directBlockers[other.id]
-                        if (b != null && b.contains(candidate.id)) unblocks++
+                if (dependents != null) {
+                    for (i in dependents.indices) {
+                        if (remaining.containsKey(dependents[i])) unblocks++
                     }
                 }
                 if (unblocks > bestUnblocks) {

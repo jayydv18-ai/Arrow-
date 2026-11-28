@@ -62,8 +62,8 @@ jobs:
             exit 1
           fi
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+      - name: Run Unit Tests and Build Debug APK
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace --no-daemon
 
       - name: Verify APK
         run: |

@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 class AudioEngine {
 
@@ -21,6 +22,18 @@ class AudioEngine {
     private val chimePcm by lazy { SoundSynthesizer.synthesizeHintChime() }
     private val winPcm by lazy { SoundSynthesizer.synthesizeWinFanfare() }
     private val musicPcm by lazy { SoundSynthesizer.synthesizeAmbientLoop() }
+
+    // Preallocated static AudioTracks for instant, zero-latency, zero-allocation playback
+    private val slideTracks by lazy {
+        val pcm = slidePcm
+        Array(3) { createStaticTrack(pcm) }
+    }
+    private val slideIndex = AtomicInteger(0)
+
+    private val thudTrack by lazy { createStaticTrack(thudPcm) }
+    private val clickTrack by lazy { createStaticTrack(clickPcm) }
+    private val chimeTrack by lazy { createStaticTrack(chimePcm) }
+    private val winTrack by lazy { createStaticTrack(winPcm) }
 
     @Volatile
     var soundEnabled: Boolean = true
@@ -34,24 +47,65 @@ class AudioEngine {
     private var musicJob: Job? = null
     private var musicTrack: AudioTrack? = null
 
+    private fun createStaticTrack(samples: ShortArray): AudioTrack? {
+        return runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(SoundSynthesizer.SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build()
+                )
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build().apply {
+                    write(samples, 0, samples.size)
+                }
+        }.getOrNull()
+    }
+
+    private fun playStaticTrack(track: AudioTrack?, volume: Float) {
+        if (!soundEnabled || track == null) return
+        runCatching {
+            if (track.state == AudioTrack.STATE_INITIALIZED) {
+                track.pause()
+                track.reloadStaticData()
+                track.setVolume(volume)
+                track.play()
+            }
+        }
+    }
+
     fun playSlide() {
-        if (soundEnabled) playOneShot(slidePcm, 0.72f)
+        if (!soundEnabled) return
+        val tracks = slideTracks
+        if (tracks.isNotEmpty()) {
+            val idx = Math.floorMod(slideIndex.getAndIncrement(), tracks.size)
+            playStaticTrack(tracks[idx], 0.72f)
+        }
     }
 
     fun playBlocked() {
-        if (soundEnabled) playOneShot(thudPcm, 0.78f)
+        if (soundEnabled) playStaticTrack(thudTrack, 0.78f)
     }
 
     fun playClick() {
-        if (soundEnabled) playOneShot(clickPcm, 0.50f)
+        if (soundEnabled) playStaticTrack(clickTrack, 0.50f)
     }
 
     fun playChime() {
-        if (soundEnabled) playOneShot(chimePcm, 0.75f)
+        if (soundEnabled) playStaticTrack(chimeTrack, 0.75f)
     }
 
     fun playWin() {
-        if (soundEnabled) playOneShot(winPcm, 0.85f)
+        if (soundEnabled) playStaticTrack(winTrack, 0.85f)
     }
 
     fun updateSettings(soundOn: Boolean, musicOn: Boolean) {
@@ -80,7 +134,6 @@ class AudioEngine {
         musicJob = scope.launch {
             runCatching {
                 val samples = musicPcm
-                val bufferBytes = samples.size * 2
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -138,42 +191,15 @@ class AudioEngine {
         }
     }
 
-    private fun playOneShot(samples: ShortArray, volume: Float) {
-        scope.launch {
-            runCatching {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(SoundSynthesizer.SAMPLE_RATE)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(samples.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-
-                track.setVolume(volume)
-                track.write(samples, 0, samples.size)
-                track.play()
-                val durationMs = ((samples.size.toDouble() / SoundSynthesizer.SAMPLE_RATE) * 1000.0).toLong() + 60L
-                kotlinx.coroutines.delay(durationMs)
-                runCatching {
-                    track.stop()
-                    track.release()
-                }
-            }
-        }
-    }
-
     fun release() {
         stopMusicLoop()
         scope.cancel()
+        runCatching {
+            for (t in slideTracks) t?.release()
+            thudTrack?.release()
+            clickTrack?.release()
+            chimeTrack?.release()
+            winTrack?.release()
+        }
     }
 }

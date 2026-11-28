@@ -143,7 +143,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         checkMondayWeeklyPrize()
-        pregenerateLevelAsync(saveRepo.saveState.value.highestUnlockedLevel)
+        pregenerateLevelAsync(com.yourname.arrowblast.game.generator.LevelPackRegistry.clampUnlockLevel(saveRepo.saveState.value.highestUnlockedLevel))
         updateController.checkForUpdates(isManual = false)
     }
 
@@ -200,7 +200,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         pendingWinJob = null
         val save = saveRepo.saveState.value
         val activeSnap = save.activeBoard
-        val targetLevel = requestedLevel ?: activeSnap?.levelNumber ?: save.highestUnlockedLevel
+        val totalLevels = com.yourname.arrowblast.game.generator.LevelPackRegistry.totalLevels()
+        val targetLevel = (requestedLevel ?: activeSnap?.levelNumber ?: save.highestUnlockedLevel).coerceIn(1, totalLevels)
 
         viewModelScope.launch {
             _uiState.update {
@@ -278,6 +279,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun pregenerateLevelAsync(levelNumber: Int) {
+        if (levelNumber !in 1..com.yourname.arrowblast.game.generator.LevelPackRegistry.totalLevels()) return
         if (levelCache.containsKey(levelNumber)) return
         pregenJob?.cancel()
         pregenJob = viewModelScope.launch(Dispatchers.Default) {

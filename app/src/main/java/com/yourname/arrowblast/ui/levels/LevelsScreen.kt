@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +68,14 @@ import com.yourname.arrowblast.ui.game.AppUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@Immutable
+private data class TierPresentation(
+    val tier: DifficultyTier,
+    val levels: List<Int>,
+    val completedCount: Int,
+    val badgeColor: Color
+)
+
 @Composable
 fun LevelsScreen(
     uiState: AppUiState,
@@ -76,11 +85,26 @@ fun LevelsScreen(
     val theme = uiState.activeTheme
     val save = uiState.save
     val totalLevels = LevelPackRegistry.totalLevels()
-    val completedCount = save.completedLevels.count { it.key in 1..totalLevels && it.value.completed }
+    val completedCount = remember(save.completedLevels, totalLevels) {
+        save.completedLevels.count { it.key in 1..totalLevels && it.value.completed }
+    }
     var selectedTier by remember { mutableStateOf<DifficultyTier?>(null) }
 
     val visibleTiers = remember(selectedTier) {
         if (selectedTier == null) DifficultyTier.entries else listOf(selectedTier!!)
+    }
+
+    val visibleTierData = remember(save.completedLevels, visibleTiers) {
+        visibleTiers.map { tier ->
+            val tierLevels = tier.range.toList()
+            val completed = tierLevels.count { save.completedLevels[it]?.completed == true }
+            TierPresentation(
+                tier = tier,
+                levels = tierLevels,
+                completedCount = completed,
+                badgeColor = Color(tier.badgeColorHex)
+            )
+        }
     }
 
     Column(
@@ -103,7 +127,7 @@ fun LevelsScreen(
                     color = theme.onBackground
                 )
                 Text(
-                    text = "$completedCount / $totalLevels cleared • Bosses at 25, 50, 75, 100",
+                    text = "$completedCount / $totalLevels cleared • Boss every 25 levels (10 Bosses)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = theme.secondaryInk
                 )
@@ -147,7 +171,7 @@ fun LevelsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // Tier Filter Chips for fast navigation across all 100 levels
+        // Tier Filter Chips for fast, instantaneous navigation across all 250 levels
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,19 +211,19 @@ fun LevelsScreen(
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 82.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            visibleTiers.forEach { tier ->
-                val tierLevels = tier.range.toList()
-                val tierCompleted = tierLevels.count { save.completedLevels[it]?.completed == true }
-                val tierColor = Color(tier.badgeColorHex)
+            visibleTierData.forEach { tierData ->
+                val tier = tierData.tier
+                val tierColor = tierData.badgeColor
 
                 item(
                     key = "header_${tier.id}",
-                    span = { GridItemSpan(maxLineSpan) }
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "tier_header"
                 ) {
                     Surface(
                         color = tierColor.copy(alpha = 0.12f),
@@ -231,7 +255,7 @@ fun LevelsScreen(
                                 )
                             }
                             Text(
-                                text = "$tierCompleted / ${tierLevels.size}",
+                                text = "${tierData.completedCount} / ${tierData.levels.size}",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = tierColor
@@ -240,7 +264,11 @@ fun LevelsScreen(
                     }
                 }
 
-                items(tierLevels, key = { it }) { levelNum ->
+                items(
+                    items = tierData.levels,
+                    key = { it },
+                    contentType = { "level_card" }
+                ) { levelNum ->
                     val isUnlocked = levelNum <= save.highestUnlockedLevel
                     val isCurrent = levelNum == save.highestUnlockedLevel.coerceAtMost(totalLevels) &&
                         save.completedLevels[levelNum]?.completed != true
@@ -249,102 +277,133 @@ fun LevelsScreen(
                     val isCompleted = record?.completed == true
                     val stars = record?.stars ?: 0
 
-                    Card(
-                        modifier = Modifier
-                            .aspectRatio(0.92f)
-                            .testTag("level_card_$levelNum")
-                            .clickable(enabled = isUnlocked) { onSelectLevel(levelNum) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = when {
-                                isCurrent -> theme.accent.copy(alpha = 0.16f)
-                                isCompleted -> theme.surface
-                                isUnlocked -> theme.surface
-                                else -> theme.surfaceVariant.copy(alpha = 0.55f)
-                            }
-                        ),
-                        border = when {
-                            isBoss && isUnlocked -> BorderStroke(2.dp, GameTheme.BossGold)
-                            isCurrent -> BorderStroke(2.dp, theme.accent)
-                            isCompleted -> BorderStroke(1.dp, tierColor.copy(alpha = 0.4f))
-                            else -> null
-                        }
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isCompleted) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "Completed",
-                                        tint = Color(0xFF2E7D32),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                } else {
-                                    Spacer(Modifier.size(14.dp))
-                                }
-
-                                if (isBoss) {
-                                    Icon(
-                                        imageVector = Icons.Filled.WorkspacePremium,
-                                        contentDescription = "Boss",
-                                        tint = GameTheme.BossGold,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
-                                    Spacer(Modifier.height(16.dp))
-                                }
-                            }
-
-                            if (isUnlocked) {
-                                Text(
-                                    text = "$levelNum",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isBoss) GameTheme.BossGold else theme.onBackground
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    for (s in 1..3) {
-                                        Icon(
-                                            imageVector = if (s <= stars) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                            contentDescription = null,
-                                            tint = if (s <= stars) GameTheme.HintGold else theme.secondaryInk.copy(alpha = 0.4f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Lock,
-                                    contentDescription = "Locked level $levelNum",
-                                    tint = theme.secondaryInk.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Text(
-                                    text = "$levelNum",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = theme.secondaryInk.copy(alpha = 0.65f)
-                                )
-                            }
-                        }
-                    }
+                    LevelCardItem(
+                        levelNum = levelNum,
+                        isUnlocked = isUnlocked,
+                        isCurrent = isCurrent,
+                        isBoss = isBoss,
+                        isCompleted = isCompleted,
+                        stars = stars,
+                        tierColor = tierColor,
+                        theme = theme,
+                        onClick = remember(levelNum, onSelectLevel) { { onSelectLevel(levelNum) } }
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+private fun LevelCardItem(
+    levelNum: Int,
+    isUnlocked: Boolean,
+    isCurrent: Boolean,
+    isBoss: Boolean,
+    isCompleted: Boolean,
+    stars: Int,
+    tierColor: Color,
+    theme: GameTheme,
+    onClick: () -> Unit
+) {
+    val containerColor = remember(isCurrent, isCompleted, isUnlocked, theme) {
+        when {
+            isCurrent -> theme.accent.copy(alpha = 0.16f)
+            isCompleted -> theme.surface
+            isUnlocked -> theme.surface
+            else -> theme.surfaceVariant.copy(alpha = 0.55f)
+        }
+    }
+
+    val border = remember(isBoss, isUnlocked, isCurrent, isCompleted, theme, tierColor) {
+        when {
+            isBoss && isUnlocked -> BorderStroke(2.dp, GameTheme.BossGold)
+            isCurrent -> BorderStroke(2.dp, theme.accent)
+            isCompleted -> BorderStroke(1.dp, tierColor.copy(alpha = 0.4f))
+            else -> null
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .aspectRatio(0.92f)
+            .testTag("level_card_$levelNum")
+            .clickable(enabled = isUnlocked, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = border
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isCompleted) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = "Completed",
+                        tint = Color(0xFF2E7D32),
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else {
+                    Spacer(Modifier.size(14.dp))
+                }
+
+                if (isBoss) {
+                    Icon(
+                        imageVector = Icons.Filled.WorkspacePremium,
+                        contentDescription = "Boss",
+                        tint = GameTheme.BossGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+
+            if (isUnlocked) {
+                Text(
+                    text = "$levelNum",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isBoss) GameTheme.BossGold else theme.onBackground
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (s in 1..3) {
+                        Icon(
+                            imageVector = if (s <= stars) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = null,
+                            tint = if (s <= stars) GameTheme.HintGold else theme.secondaryInk.copy(alpha = 0.4f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = "Locked level $levelNum",
+                    tint = theme.secondaryInk.copy(alpha = 0.55f),
+                    modifier = Modifier.size(21.dp)
+                )
+                Text(
+                    text = "$levelNum",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = theme.secondaryInk.copy(alpha = 0.65f)
+                )
+            }
+        }
+    }
+}
+
 /**
- * Hidden Debug Gallery of Levels 1..100 (opened by long-pressing the Level title).
+ * Hidden Debug Gallery of all Levels 1..250 (opened by long-pressing the Level title).
  */
 @Composable
 fun DebugLevelGalleryDialog(
@@ -352,13 +411,23 @@ fun DebugLevelGalleryDialog(
     onDismiss: () -> Unit,
     onJumpToLevel: (Int) -> Unit
 ) {
-    val batches = remember { listOf(1..25, 26..50, 51..75, 76..100) }
+    val totalLevels = LevelPackRegistry.totalLevels()
+    val batches = remember(totalLevels) {
+        val list = mutableListOf<IntRange>()
+        var start = 1
+        while (start <= totalLevels) {
+            val end = minOf(start + 24, totalLevels)
+            list.add(start..end)
+            start += 25
+        }
+        list
+    }
     var selectedBatchIdx by remember { mutableIntStateOf(0) }
     var previews by remember { mutableStateOf<List<PuzzleLevel>?>(null) }
 
     LaunchedEffect(selectedBatchIdx) {
         previews = null
-        val range = batches[selectedBatchIdx]
+        val range = batches[selectedBatchIdx.coerceIn(0, batches.lastIndex)]
         previews = withContext(Dispatchers.Default) {
             var prevBase: String? = null
             range.map { lvl ->
@@ -389,7 +458,7 @@ fun DebugLevelGalleryDialog(
                 ) {
                     Column {
                         Text(
-                            text = "Debug Level Gallery (1–100)",
+                            text = "Debug Level Gallery (1–$totalLevels)",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = theme.onBackground
@@ -430,7 +499,7 @@ fun DebugLevelGalleryDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = theme.accent)
                             Spacer(Modifier.height(12.dp))
-                            val r = batches[selectedBatchIdx]
+                            val r = batches[selectedBatchIdx.coerceIn(0, batches.lastIndex)]
                             Text("Generating Levels ${r.first}–${r.last}...", color = theme.secondaryInk)
                         }
                     }

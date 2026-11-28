@@ -4,8 +4,8 @@ import com.yourname.arrowblast.BuildConfig
 
 object UpdateConfig {
     // GitHub repository configuration for direct in-app updates without Google Play Console
-    const val GITHUB_OWNER: String = "jayydv18"
-    const val GITHUB_REPO: String = "arrowblast"
+    const val GITHUB_OWNER: String = "jayydv18-ai"
+    const val GITHUB_REPO: String = "Arrow-"
     
     // Optional direct JSON manifest URL (if empty, app automatically checks GitHub Releases API)
     const val REMOTE_VERSION_JSON_URL: String = ""

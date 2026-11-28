@@ -105,6 +105,7 @@ fun CelebrationOverlay(
     var showCard by remember { mutableStateOf(false) }
     var visibleStars by remember { mutableStateOf(0) }
     var animRadiusFactor by remember { mutableFloatStateOf(0f) }
+    val particleHeadPath = remember { Path() }
 
     val particles = remember(levelNumber, style, isBoss, theme.id) {
         val rng = Random(levelNumber * 9973L + style.ordinal * 31L)
@@ -200,23 +201,20 @@ fun CelebrationOverlay(
 
                 if (p.isArrowShape) {
                     val arrowLen = p.size * 1.4f
-                    val path = Path().apply {
-                        moveTo(px - arrowLen * 0.5f, py)
-                        lineTo(px + arrowLen * 0.35f, py)
-                    }
                     rotate(degrees = p.rotationDeg, pivot = Offset(px, py)) {
-                        drawPath(
-                            path = path,
+                        drawLine(
                             color = p.color.copy(alpha = alpha),
-                            style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            start = Offset(px - arrowLen * 0.5f, py),
+                            end = Offset(px + arrowLen * 0.35f, py),
+                            strokeWidth = 5f,
+                            cap = StrokeCap.Round
                         )
-                        val head = Path().apply {
-                            moveTo(px + arrowLen * 0.65f, py)
-                            lineTo(px + arrowLen * 0.15f, py - p.size * 0.38f)
-                            lineTo(px + arrowLen * 0.15f, py + p.size * 0.38f)
-                            close()
-                        }
-                        drawPath(head, color = p.color.copy(alpha = alpha))
+                        particleHeadPath.reset()
+                        particleHeadPath.moveTo(px + arrowLen * 0.65f, py)
+                        particleHeadPath.lineTo(px + arrowLen * 0.15f, py - p.size * 0.38f)
+                        particleHeadPath.lineTo(px + arrowLen * 0.15f, py + p.size * 0.38f)
+                        particleHeadPath.close()
+                        drawPath(particleHeadPath, color = p.color.copy(alpha = alpha))
                     }
                 } else {
                     drawCircle(

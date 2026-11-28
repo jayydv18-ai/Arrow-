@@ -78,6 +78,16 @@ private class SnakeDrawScratch {
     val headTriPath = Path()
 }
 
+private class BoardDrawScratch {
+    val bodyPath = Path()
+    val shadowPath = Path()
+    val highlightPath = Path()
+    val glowPath = Path()
+    val headLightPath = Path()
+    val headDarkPath = Path()
+    val headTriPath = Path()
+}
+
 private data class GuidancePreview(
     val arrow: Arrow,
     val exitCheck: ExitCheck
@@ -104,7 +114,8 @@ fun GameBoardCanvas(
     val currentOnTap by rememberUpdatedState(onArrowTapped)
     val currentOnPerf by rememberUpdatedState(onAutoEnablePerformanceMode)
 
-    val tilt = rememberParallaxTilt(enabled = is3DMode && !performanceMode)
+    // Using State<Offset> read only inside the Canvas draw pass eliminates 60Hz recomposition of GameBoardCanvas
+    val tiltState = rememberParallaxTiltState(enabled = is3DMode && !performanceMode)
     val scope = rememberCoroutineScope()
     val viewConfig = LocalViewConfiguration.current
 
@@ -115,6 +126,7 @@ fun GameBoardCanvas(
     var nowNs by remember { mutableLongStateOf(System.nanoTime()) }
     var guidance by remember { mutableStateOf<GuidancePreview?>(null) }
     val snakeScratch = remember { SnakeDrawScratch() }
+    val boardScratch = remember { BoardDrawScratch() }
 
     // Camera reset on new level or button press
     LaunchedEffect(shape.id, resetCameraSignal) {
@@ -181,6 +193,7 @@ fun GameBoardCanvas(
         val currentMetrics by rememberUpdatedState(metrics)
 
         fun clampPan(tx: Float, ty: Float, targetZoom: Float): Offset {
+            if (targetZoom <= 1.0f) return Offset.Zero
             val maxPanX = (widthPx * (targetZoom - 1f) * 0.5f) + metrics.boardWidthPx * 0.25f
             val maxPanY = (heightPx * (targetZoom - 1f) * 0.5f) + metrics.boardHeightPx * 0.25f
             return Offset(
@@ -206,10 +219,8 @@ fun GameBoardCanvas(
 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                scope.launch {
-                    panX.stop()
-                    panY.stop()
-                }
+                panX.stop()
+                panY.stop()
 
                 val downPos = down.position
                 var movedBeyondSlop = false
@@ -290,10 +301,9 @@ fun GameBoardCanvas(
 
                             zoom = newZoom
                             val clamped = clampPan(nextPanX, nextPanY, newZoom)
-                            scope.launch {
-                                panX.snapTo(clamped.x)
-                                panY.snapTo(clamped.y)
-                            }
+                            // Call snapTo synchronously without creating new coroutine on each pointer move
+                            panX.snapTo(clamped.x)
+                            panY.snapTo(clamped.y)
                         }
                     }
 
@@ -350,7 +360,7 @@ fun GameBoardCanvas(
                         lastTapTimeMs = tapTime
                         lastTapPos = tapPos
                     }
-                } else if (movedBeyondSlop && !isMultiTouch) {
+                } else if (movedBeyondSlop && !isMultiTouch && zoom > 1.0f) {
                     val vel = velocityTracker.calculateVelocity()
                     if (abs(vel.x) > 150f || abs(vel.y) > 150f) {
                         val decay = exponentialDecay<Float>(frictionMultiplier = 2.6f)
@@ -372,6 +382,7 @@ fun GameBoardCanvas(
                 .fillMaxSize()
                 .then(gestureModifier)
         ) {
+            val tilt = tiltState.value
             val pivot = Offset(size.width * 0.5f, size.height * 0.5f)
             withTransform({
                 translate(left = panX.value, top = panY.value)
@@ -382,9 +393,13 @@ fun GameBoardCanvas(
                 val use3D = is3DMode && !performanceMode
                 val blockedMap = blockedArrows.associateBy { it.arrow.id }
 
-                // Draw active arrows
+                // Draw active arrows with theme-accurate colors (classic espresso or colorful palette)
                 for (arrow in arrows) {
-                    val color = Color.Black
+                    val color = if (isColorfulMode) {
+                        theme.arrowPalette[arrow.colorIndex % theme.arrowPalette.size]
+                    } else {
+                        theme.classicArrow
+                    }
 
                     val blockedState = blockedMap[arrow.id]
                     val isHint = hintHighlight?.arrowId == arrow.id
@@ -406,7 +421,7 @@ fun GameBoardCanvas(
                     if (isHint && hintHighlight != null) {
                         val elapsed = (nowNs - hintHighlight.startTimeNs).coerceAtLeast(0L)
                         val pulse = 0.5f + 0.5f * sin((elapsed / 1e9) * PI * 4.0).toFloat()
-                        drawHintGlow(arrow, metrics, GameTheme.HintGold, pulse)
+                        drawHintGlow(arrow, metrics, GameTheme.HintGold, pulse, boardScratch)
                     }
 
                     drawSnakeArrow(
@@ -416,7 +431,8 @@ fun GameBoardCanvas(
                         extraOffset = shakeOffset,
                         alpha = 1f,
                         use3D = use3D,
-                        tilt = tilt
+                        tilt = tilt,
+                        scratch = boardScratch
                     )
                 }
 
@@ -424,7 +440,11 @@ fun GameBoardCanvas(
                 for (fly in flyingArrows) {
                     val elapsed = (nowNs - fly.startTimeNs).coerceAtLeast(0L)
                     val t = (elapsed.toFloat() / fly.durationNs.toFloat()).coerceIn(0f, 1f)
-                    val baseColor = Color.Black
+                    val baseColor = if (isColorfulMode) {
+                        theme.arrowPalette[fly.arrow.colorIndex % theme.arrowPalette.size]
+                    } else {
+                        theme.classicArrow
+                    }
                     drawSlitheringSnakeArrow(
                         fly = fly,
                         t = t,
@@ -500,9 +520,10 @@ private fun DrawScope.drawHintGlow(
     arrow: Arrow,
     metrics: BoardMetrics,
     glowColor: Color,
-    pulse: Float
+    pulse: Float,
+    scratch: BoardDrawScratch
 ) {
-    val path = buildArrowBodyPath(arrow, metrics, Offset.Zero)
+    val path = buildArrowBodyPath(arrow, metrics, Offset.Zero, scratch.glowPath)
     val strokeW = metrics.cellSizePx * (0.58f + 0.18f * pulse)
     drawPath(
         path = path,
@@ -717,11 +738,12 @@ private fun DrawScope.drawSnakeArrow(
     extraOffset: Offset,
     alpha: Float,
     use3D: Boolean,
-    tilt: Offset
+    tilt: Offset,
+    scratch: BoardDrawScratch
 ) {
     val cs = metrics.cellSizePx
     val strokeWidth = (cs * 0.28f).coerceAtLeast(2.2f)
-    val path = buildArrowBodyPath(arrow, metrics, extraOffset)
+    val path = buildArrowBodyPath(arrow, metrics, extraOffset, scratch.bodyPath)
 
     if (use3D) {
         val shadowShift = Offset(
@@ -729,7 +751,7 @@ private fun DrawScope.drawSnakeArrow(
             (tilt.y * 2.5f + 2.4f) * (cs / 24f).coerceIn(0.6f, 1.8f)
         )
         // Drop shadow
-        val shadowPath = buildArrowBodyPath(arrow, metrics, extraOffset + shadowShift)
+        val shadowPath = buildArrowBodyPath(arrow, metrics, extraOffset + shadowShift, scratch.shadowPath)
         drawPath(
             path = shadowPath,
             color = Color.Black.copy(alpha = 0.22f * alpha),
@@ -768,7 +790,7 @@ private fun DrawScope.drawSnakeArrow(
     if (use3D && arrow.cells.size >= 2) {
         // Glossy specular ridge shifted gently with tilt
         val highlightShift = Offset(-tilt.x * 1.1f - cs * 0.03f, -tilt.y * 1.1f - cs * 0.035f)
-        val highlightPath = buildArrowBodyPath(arrow, metrics, extraOffset + highlightShift)
+        val highlightPath = buildArrowBodyPath(arrow, metrics, extraOffset + highlightShift, scratch.highlightPath)
         drawPath(
             path = highlightPath,
             color = lerp(baseColor, Color.White, 0.58f).copy(alpha = 0.72f * alpha),
@@ -776,7 +798,7 @@ private fun DrawScope.drawSnakeArrow(
         )
     }
 
-    // Arrowhead at head cell
+    // Arrowhead at head cell (reusing scratch paths to avoid allocations)
     drawArrowHead(
         head = arrow.head,
         dir = arrow.headDirection,
@@ -784,33 +806,39 @@ private fun DrawScope.drawSnakeArrow(
         color = baseColor,
         extraOffset = extraOffset,
         alpha = alpha,
-        use3D = use3D
+        use3D = use3D,
+        lightPath = scratch.headLightPath,
+        darkPath = scratch.headDarkPath,
+        triPath = scratch.headTriPath
     )
 }
 
 private fun buildArrowBodyPath(
     arrow: Arrow,
     metrics: BoardMetrics,
-    offset: Offset
+    offset: Offset,
+    target: Path
 ): Path {
-    val path = Path()
+    target.reset()
     val cells = arrow.cells
-    if (cells.isEmpty()) return path
+    if (cells.isEmpty()) return target
     val first = cells[0]
-    path.moveTo(metrics.cellCenterX(first.x) + offset.x, metrics.cellCenterY(first.y) + offset.y)
+    target.moveTo(metrics.cellCenterX(first.x) + offset.x, metrics.cellCenterY(first.y) + offset.y)
+    val dir = arrow.headDirection
+    val headCutoffX = dir.dx * metrics.cellSizePx * 0.05f
+    val headCutoffY = dir.dy * metrics.cellSizePx * 0.05f
     for (i in 1 until cells.size) {
         val c = cells[i]
         // Stop slightly short at final head point so triangle head tip sits cleanly inside head cell
         if (i == cells.lastIndex) {
-            val dir = arrow.headDirection
-            val hx = metrics.cellCenterX(c.x) + offset.x - dir.dx * metrics.cellSizePx * 0.05f
-            val hy = metrics.cellCenterY(c.y) + offset.y - dir.dy * metrics.cellSizePx * 0.05f
-            path.lineTo(hx, hy)
+            val hx = metrics.cellCenterX(c.x) + offset.x - headCutoffX
+            val hy = metrics.cellCenterY(c.y) + offset.y - headCutoffY
+            target.lineTo(hx, hy)
         } else {
-            path.lineTo(metrics.cellCenterX(c.x) + offset.x, metrics.cellCenterY(c.y) + offset.y)
+            target.lineTo(metrics.cellCenterX(c.x) + offset.x, metrics.cellCenterY(c.y) + offset.y)
         }
     }
-    return path
+    return target
 }
 
 private fun DrawScope.drawArrowHead(
@@ -820,7 +848,10 @@ private fun DrawScope.drawArrowHead(
     color: Color,
     extraOffset: Offset,
     alpha: Float,
-    use3D: Boolean
+    use3D: Boolean,
+    lightPath: Path,
+    darkPath: Path,
+    triPath: Path
 ) {
     drawRotatedArrowHead(
         centerX = metrics.cellCenterX(head.x) + extraOffset.x,
@@ -831,9 +862,9 @@ private fun DrawScope.drawArrowHead(
         color = color,
         alpha = alpha,
         use3D = use3D,
-        lightPath = Path(),
-        darkPath = Path(),
-        triPath = Path()
+        lightPath = lightPath,
+        darkPath = darkPath,
+        triPath = triPath
     )
 }
 

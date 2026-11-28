@@ -7,24 +7,31 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 
+/**
+ * Returns a [State] holding the accelerometer-based tilt offset.
+ * Reading [State.value] strictly inside a DrawScope (e.g. inside Canvas)
+ * skips Composition and triggers only Draw phase invalidation, eliminating 60Hz recompositions.
+ */
 @Composable
-fun rememberParallaxTilt(enabled: Boolean): Offset {
-    if (!enabled) return Offset.Zero
+fun rememberParallaxTiltState(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
-    var tilt by remember { mutableStateOf(Offset.Zero) }
+    val tiltState = remember { mutableStateOf(Offset.Zero) }
 
     DisposableEffect(context, enabled) {
+        if (!enabled) {
+            tiltState.value = Offset.Zero
+            return@DisposableEffect onDispose {}
+        }
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (manager == null || sensor == null) {
-            tilt = Offset.Zero
+            tiltState.value = Offset.Zero
             return@DisposableEffect onDispose {}
         }
 
@@ -36,7 +43,7 @@ fun rememberParallaxTilt(enabled: Boolean): Offset {
                 val rawY = ((event.values[1] - 4.5f) / 9.81f).coerceIn(-1f, 1f)
                 smoothX = smoothX * 0.85f + rawX * 0.15f
                 smoothY = smoothY * 0.85f + rawY * 0.15f
-                tilt = Offset(smoothX, smoothY)
+                tiltState.value = Offset(smoothX, smoothY)
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -46,5 +53,10 @@ fun rememberParallaxTilt(enabled: Boolean): Offset {
             manager.unregisterListener(listener)
         }
     }
-    return tilt
+    return tiltState
+}
+
+@Composable
+fun rememberParallaxTilt(enabled: Boolean): Offset {
+    return rememberParallaxTiltState(enabled).value
 }
