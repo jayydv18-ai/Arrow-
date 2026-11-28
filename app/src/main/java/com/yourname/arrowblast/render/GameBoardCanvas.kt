@@ -122,6 +122,9 @@ fun GameBoardCanvas(
     var zoom by remember { mutableFloatStateOf(1f) }
     val panX = remember { Animatable(0f) }
     val panY = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPanX by remember { mutableFloatStateOf(0f) }
+    var dragPanY by remember { mutableFloatStateOf(0f) }
 
     var nowNs by remember { mutableLongStateOf(System.nanoTime()) }
     var guidance by remember { mutableStateOf<GuidancePreview?>(null) }
@@ -131,6 +134,9 @@ fun GameBoardCanvas(
     // Camera reset on new level or button press
     LaunchedEffect(shape.id, resetCameraSignal) {
         zoom = 1f
+        isDragging = false
+        dragPanX = 0f
+        dragPanY = 0f
         panX.snapTo(0f)
         panY.snapTo(0f)
         guidance = null
@@ -205,8 +211,10 @@ fun GameBoardCanvas(
         fun screenToWorld(sx: Float, sy: Float): Offset {
             val cx = widthPx * 0.5f
             val cy = heightPx * 0.5f
-            val wx = (sx - cx - panX.value) / zoom + cx
-            val wy = (sy - cy - panY.value) / zoom + cy
+            val currentPanX = if (isDragging) dragPanX else panX.value
+            val currentPanY = if (isDragging) dragPanY else panY.value
+            val wx = (sx - cx - currentPanX) / zoom + cx
+            val wy = (sy - cy - currentPanY) / zoom + cy
             return Offset(wx, wy)
         }
 
@@ -219,8 +227,13 @@ fun GameBoardCanvas(
 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                panX.stop()
-                panY.stop()
+                scope.launch {
+                    panX.stop()
+                    panY.stop()
+                }
+                dragPanX = panX.value
+                dragPanY = panY.value
+                isDragging = false
 
                 val downPos = down.position
                 var movedBeyondSlop = false
@@ -296,14 +309,16 @@ fun GameBoardCanvas(
                             }
 
                             val scaleRatio = newZoom / oldZoom
-                            val nextPanX = (panX.value + (cx - centroid.x)) * scaleRatio - (cx - centroid.x) + panChange.x
-                            val nextPanY = (panY.value + (cy - centroid.y)) * scaleRatio - (cy - centroid.y) + panChange.y
+                            val basePanX = if (isDragging) dragPanX else panX.value
+                            val basePanY = if (isDragging) dragPanY else panY.value
+                            val nextPanX = (basePanX + (cx - centroid.x)) * scaleRatio - (cx - centroid.x) + panChange.x
+                            val nextPanY = (basePanY + (cy - centroid.y)) * scaleRatio - (cy - centroid.y) + panChange.y
 
                             zoom = newZoom
                             val clamped = clampPan(nextPanX, nextPanY, newZoom)
-                            // Call snapTo synchronously without creating new coroutine on each pointer move
-                            panX.snapTo(clamped.x)
-                            panY.snapTo(clamped.y)
+                            dragPanX = clamped.x
+                            dragPanY = clamped.y
+                            isDragging = true
                         }
                     }
 
@@ -360,17 +375,34 @@ fun GameBoardCanvas(
                         lastTapTimeMs = tapTime
                         lastTapPos = tapPos
                     }
-                } else if (movedBeyondSlop && !isMultiTouch && zoom > 1.0f) {
-                    val vel = velocityTracker.calculateVelocity()
-                    if (abs(vel.x) > 150f || abs(vel.y) > 150f) {
-                        val decay = exponentialDecay<Float>(frictionMultiplier = 2.6f)
-                        val maxX = (widthPx * (zoom - 1f) * 0.5f) + metrics.boardWidthPx * 0.25f
-                        val maxY = (heightPx * (zoom - 1f) * 0.5f) + metrics.boardHeightPx * 0.25f
-                        panX.updateBounds(lowerBound = -maxX, upperBound = maxX)
-                        panY.updateBounds(lowerBound = -maxY, upperBound = maxY)
+                } else if (isDragging) {
+                    val finalX = dragPanX
+                    val finalY = dragPanY
+                    isDragging = false
+                    if (movedBeyondSlop && !isMultiTouch && zoom > 1.0f) {
+                        val vel = velocityTracker.calculateVelocity()
+                        if (abs(vel.x) > 150f || abs(vel.y) > 150f) {
+                            val decay = exponentialDecay<Float>(frictionMultiplier = 2.6f)
+                            val maxX = (widthPx * (zoom - 1f) * 0.5f) + metrics.boardWidthPx * 0.25f
+                            val maxY = (heightPx * (zoom - 1f) * 0.5f) + metrics.boardHeightPx * 0.25f
+                            scope.launch {
+                                panX.updateBounds(lowerBound = -maxX, upperBound = maxX)
+                                panY.updateBounds(lowerBound = -maxY, upperBound = maxY)
+                                panX.snapTo(finalX)
+                                panY.snapTo(finalY)
+                                launch { panX.animateDecay(vel.x, decay) }
+                                launch { panY.animateDecay(vel.y, decay) }
+                            }
+                        } else {
+                            scope.launch {
+                                panX.snapTo(finalX)
+                                panY.snapTo(finalY)
+                            }
+                        }
+                    } else {
                         scope.launch {
-                            launch { panX.animateDecay(vel.x, decay) }
-                            launch { panY.animateDecay(vel.y, decay) }
+                            panX.snapTo(finalX)
+                            panY.snapTo(finalY)
                         }
                     }
                 }
@@ -384,8 +416,10 @@ fun GameBoardCanvas(
         ) {
             val tilt = tiltState.value
             val pivot = Offset(size.width * 0.5f, size.height * 0.5f)
+            val currentPanX = if (isDragging) dragPanX else panX.value
+            val currentPanY = if (isDragging) dragPanY else panY.value
             withTransform({
-                translate(left = panX.value, top = panY.value)
+                translate(left = currentPanX, top = currentPanY)
                 scale(scaleX = zoom, scaleY = zoom, pivot = pivot)
             }) {
                 drawBoardGridAndBackdrop(shape, metrics, theme, showGrid)
