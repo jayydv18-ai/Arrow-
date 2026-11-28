@@ -173,20 +173,20 @@ class UpgradeAndDataMigrationTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val settingsRepo = SettingsRepository(context)
 
-        settingsRepo.selectTheme(GameTheme.EspressoGold.id)
+        settingsRepo.selectTheme(GameTheme.PastelMint.id)
         settingsRepo.setSoundOn(true)
         settingsRepo.setMusicOn(false)
         settingsRepo.setMode3D(true)
 
         val current = settingsRepo.settingsFlow.first()
-        assertEquals(GameTheme.EspressoGold.id, current.selectedThemeId)
+        assertEquals(GameTheme.PastelMint.id, current.selectedThemeId)
         assertFalse(current.musicOn)
         assertTrue(current.soundOn)
         assertTrue(current.mode3D)
 
         // Verify backup SharedPreferences holds identical values
         val backup = context.getSharedPreferences("arrow_blast_settings_backup", Context.MODE_PRIVATE)
-        assertEquals(GameTheme.EspressoGold.id, backup.getString("theme_id", null))
+        assertEquals(GameTheme.PastelMint.id, backup.getString("theme_id", null))
         assertFalse(backup.getBoolean("music_on", true))
         assertTrue(backup.getBoolean("sound_on", false))
         assertTrue(backup.getBoolean("mode_3d", false))
