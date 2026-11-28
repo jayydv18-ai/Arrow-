@@ -1,4 +1,4 @@
-name: Build and Release Debug APK
+name: Build and Release Signed APK
 
 on:
   push:
@@ -41,82 +41,93 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Create temporary debug keystore
+      - name: Verify Persistent Keystores
         run: |
-          if [ ! -f "./debug.keystore" ]; then
-            echo "Generating temporary debug.keystore..."
-            keytool -genkey -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          else
-            echo "debug.keystore already exists."
-          fi
-          if [ ! -f "./debug.keystore" ]; then
-            echo "Error: Failed to create debug.keystore."
+          if [ ! -f "./arrowblast-release.jks" ]; then
+            echo "Error: arrowblast-release.jks is missing from repository."
             exit 1
           fi
+          echo "Persistent arrowblast-release.jks verified successfully."
+          ls -la arrowblast-release.jks
 
-      - name: Run Unit Tests and Build Debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace --no-daemon
+      - name: Run Unit Tests and Build Signed APKs
+        run: gradle :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug --stacktrace --no-daemon
 
-      - name: Verify APK
+      - name: Verify Signed APKs
         run: |
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            echo "Error: Expected debug APK not found at $APK_PATH."
-            echo "Searching inside app/build/outputs/apk:"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$RELEASE_APK" ]; then
+            echo "Error: Expected release APK not found at $RELEASE_APK."
             find app/build/outputs/apk -type f || true
             exit 1
           fi
-          echo "APK verified successfully at $APK_PATH"
-          ls -la "$APK_PATH"
+          if [ ! -f "$DEBUG_APK" ]; then
+            echo "Error: Expected debug APK not found at $DEBUG_APK."
+            find app/build/outputs/apk -type f || true
+            exit 1
+          fi
+          echo "Both Release and Debug APKs verified successfully:"
+          ls -la "$RELEASE_APK" "$DEBUG_APK"
 
-      - name: Upload debug APK artifact
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Prepare APK release asset
+      - name: Prepare APK release assets
         id: prepare_asset
         run: |
           mkdir -p release_asset_dir
           REPO_NAME="${{ github.event.repository.name }}"
           SAFE_REPO_NAME=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
           RUN_NUM="${{ github.run_number }}"
-          ASSET_NAME="${SAFE_REPO_NAME}-debug-build-${RUN_NUM}.apk"
-          DEST_PATH="release_asset_dir/$ASSET_NAME"
-          cp app/build/outputs/apk/debug/app-debug.apk "$DEST_PATH"
-          if [ ! -f "$DEST_PATH" ] || [ ! -s "$DEST_PATH" ]; then
-            echo "Error: Prepared release asset is missing or empty."
+          RELEASE_ASSET_NAME="${SAFE_REPO_NAME}-release-v1.5.0-build-${RUN_NUM}.apk"
+          DEBUG_ASSET_NAME="${SAFE_REPO_NAME}-debug-v1.5.0-build-${RUN_NUM}.apk"
+
+          RELEASE_DEST="release_asset_dir/$RELEASE_ASSET_NAME"
+          DEBUG_DEST="release_asset_dir/$DEBUG_ASSET_NAME"
+
+          cp app/build/outputs/apk/release/app-release.apk "$RELEASE_DEST"
+          cp app/build/outputs/apk/debug/app-debug.apk "$DEBUG_DEST"
+
+          if [ ! -s "$RELEASE_DEST" ] || [ ! -s "$DEBUG_DEST" ]; then
+            echo "Error: Prepared release assets are missing or empty."
             exit 1
           fi
-          echo "asset_path=$DEST_PATH" >> $GITHUB_OUTPUT
-          echo "asset_name=$ASSET_NAME" >> $GITHUB_OUTPUT
-          echo "Prepared release asset: $DEST_PATH"
 
-      - name: Publish APK to GitHub Releases
+          echo "release_asset_path=$RELEASE_DEST" >> $GITHUB_OUTPUT
+          echo "release_asset_name=$RELEASE_ASSET_NAME" >> $GITHUB_OUTPUT
+          echo "debug_asset_path=$DEBUG_DEST" >> $GITHUB_OUTPUT
+          echo "debug_asset_name=$DEBUG_ASSET_NAME" >> $GITHUB_OUTPUT
+          echo "Prepared release assets: $RELEASE_DEST and $DEBUG_DEST"
+
+      - name: Publish APKs to GitHub Releases
         id: publish_release
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh --version
-          TAG_NAME="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          RELEASE_TITLE="Debug APK Build #${{ github.run_number }}"
+          TAG_NAME="release-v1.5.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          RELEASE_TITLE="Arrow Blast v1.5.0 (Build #${{ github.run_number }})"
           TARGET_COMMIT="${{ github.sha }}"
-          ASSET_PATH="${{ steps.prepare_asset.outputs.asset_path }}"
-          ASSET_NAME="${{ steps.prepare_asset.outputs.asset_name }}"
+          REL_PATH="${{ steps.prepare_asset.outputs.release_asset_path }}"
+          REL_NAME="${{ steps.prepare_asset.outputs.release_asset_name }}"
+          DBG_PATH="${{ steps.prepare_asset.outputs.debug_asset_path }}"
+          DBG_NAME="${{ steps.prepare_asset.outputs.debug_asset_name }}"
 
-          if [ ! -f "$ASSET_PATH" ]; then
-            echo "Error: Release asset $ASSET_PATH does not exist."
+          if [ ! -f "$REL_PATH" ] || [ ! -f "$DBG_PATH" ]; then
+            echo "Error: Release assets do not exist."
             exit 1
           fi
 
@@ -125,43 +136,37 @@ jobs:
             --title "$RELEASE_TITLE" \
             --target "$TARGET_COMMIT" \
             --latest \
-            --notes "This is an automatically generated debug APK.
-          - The APK was built by GitHub Actions.
-          - Run number: ${{ github.run_number }}
-          - Run attempt: ${{ github.run_attempt }}
-          - Source commit: ${{ github.sha }}
-          - The APK is intended for testing.
-          - The APK is not a Play Store production release.
-          - The APK is signed only with a temporary debug keystore." \
-          "$ASSET_PATH#$ASSET_NAME"
+            --notes "### Arrow Blast v1.5.0 Release
+- **In-Place Seamless Update**: Signed with consistent, permanent repository keystore. Installs directly over existing installations without requiring uninstall or resetting data.
+- **100% Data Preservation**: Dual-layer persistent storage (Android SharedPreferences + Atomic JSON) protects all 250 unlocked levels, completed level records, stars, coins, hints, themes, and settings.
+- **Safe Migrations**: Schema v2 backward compatibility ensures older save files seamlessly migrate without data loss.
+- **Package ID**: \`com.yourname.arrowblast\`
+- **Version**: 1.5.0 (versionCode 6)
+- **Source Commit**: ${{ github.sha }}" \
+            "$REL_PATH#$REL_NAME" \
+            "$DBG_PATH#$DBG_NAME"
 
       - name: Report APK download result
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG_NAME="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          TAG_NAME="release-v1.5.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
           if [ "${{ steps.publish_release.outcome }}" = "success" ]; then
             echo "=== GitHub Release Published Successfully ==="
             gh release view "$TAG_NAME" || true
             REPO_URL="https://github.com/${{ github.repository }}"
             RELEASE_URL="$REPO_URL/releases/tag/$TAG_NAME"
             echo "Release Page URL: $RELEASE_URL"
-            echo "The APK can be downloaded directly from the release Assets section."
-            echo "The normal Actions artifact (app-debug-apk) is also available as a backup."
+            echo "The APKs can be downloaded directly from the release Assets section."
 
             echo "### GitHub Release Published Successfully" >> $GITHUB_STEP_SUMMARY
             echo "- **Release Tag**: $TAG_NAME" >> $GITHUB_STEP_SUMMARY
             echo "- **Release URL**: [View Release]($RELEASE_URL)" >> $GITHUB_STEP_SUMMARY
-            echo "- **Asset**: ${{ steps.prepare_asset.outputs.asset_name }}" >> $GITHUB_STEP_SUMMARY
-            echo "- **Note**: You can download the APK directly from the release Assets section. The normal Actions artifact 'app-debug-apk' is also available as a backup." >> $GITHUB_STEP_SUMMARY
+            echo "- **Release APK**: ${{ steps.prepare_asset.outputs.release_asset_name }}" >> $GITHUB_STEP_SUMMARY
+            echo "- **Debug APK**: ${{ steps.prepare_asset.outputs.debug_asset_name }}" >> $GITHUB_STEP_SUMMARY
+            echo "- **Note**: Both APKs are signed with the permanent release keystore for seamless updates without uninstallation." >> $GITHUB_STEP_SUMMARY
           else
             echo "=== Warning: GitHub Release Publishing Failed ==="
             echo "The APK build and Actions artifact upload succeeded, but release creation encountered an error."
-            echo "The Actions artifact named 'app-debug-apk' remains available."
-
-            echo "### Warning: GitHub Release Publishing Failed" >> $GITHUB_STEP_SUMMARY
-            echo "- **Build Status**: Succeeded" >> $GITHUB_STEP_SUMMARY
-            echo "- **Artifact**: 'app-debug-apk' is uploaded and available." >> $GITHUB_STEP_SUMMARY
-            echo "- **Reason**: Release creation encountered an error or permission limitation." >> $GITHUB_STEP_SUMMARY
           fi

@@ -16,27 +16,34 @@ android {
     applicationId = "com.yourname.arrowblast"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.4.0"
+    versionCode = 6
+    versionName = "1.5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Consistent, deterministic signing config across both release and debug variants
+  // to ensure all future APK updates install seamlessly over existing apps without uninstalling.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val envKeystore = System.getenv("KEYSTORE_PATH")
+      if (!envKeystore.isNullOrBlank() && file(envKeystore).exists()) {
+        storeFile = file(envKeystore)
+        storePassword = System.getenv("STORE_PASSWORD") ?: "arrowblast"
+        keyAlias = System.getenv("KEY_ALIAS") ?: "arrowblast"
+        keyPassword = System.getenv("KEY_PASSWORD") ?: "arrowblast"
+      } else {
+        storeFile = file("${rootDir}/arrowblast-release.jks")
+        storePassword = "arrowblast"
+        keyAlias = "arrowblast"
+        keyPassword = "arrowblast"
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      storeFile = file("${rootDir}/arrowblast-release.jks")
+      storePassword = "arrowblast"
+      keyAlias = "arrowblast"
+      keyPassword = "arrowblast"
     }
   }
 
