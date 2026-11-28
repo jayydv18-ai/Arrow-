@@ -142,7 +142,7 @@ class GitHubReleaseUpdateSystemTest {
 
         composeRule.onNodeWithText("Update Available").assertIsDisplayed()
         composeRule.onNodeWithText("v1.4.0 → v1.5.0").assertIsDisplayed()
-        composeRule.onNodeWithText("• In-Place Seamless Update: Signed with persistent keystore").assertIsDisplayed()
+        composeRule.onNodeWithText("In-Place Seamless Update: Signed with persistent keystore").assertIsDisplayed()
         composeRule.onNodeWithText("Download size: 4.7 MB").assertIsDisplayed()
         composeRule.onNodeWithText("Your unlocked levels, stars, high score, coins, and settings will remain safely preserved.").assertIsDisplayed()
 
