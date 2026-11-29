@@ -291,6 +291,7 @@ class UnityAdsManager : AdsManager {
                     errorInfo: BannerErrorInfo?
                 ) = Unit
                 override fun onBannerLeftApplication(bannerView: BannerView?) = Unit
+                override fun onBannerShown(bannerView: BannerView?) = Unit
             }
             banner.load()
             banner
