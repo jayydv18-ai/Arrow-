@@ -103,7 +103,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var isInGameScreen: Boolean = false
 
     init {
-        adsManager.initialize(application)
+        // Deferred ad loading: Let the splash screen and home screen load smoothly with zero delay
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(2000L)
+            runCatching {
+                adsManager.initialize(application)
+            }.onFailure { err ->
+                android.util.Log.e("GameViewModel", "Deferred ads init safely handled", err)
+            }
+        }
 
         viewModelScope.launch {
             settingsRepo.settingsFlow.collectLatest { settings ->

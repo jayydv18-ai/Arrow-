@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private val gameViewModel: GameViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ArrowBlastApplication.installCrashGuard()
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

@@ -45,6 +45,18 @@ class UnityAdsManager : AdsManager {
     private var lastInterstitialTimeMs: Long = 0L
     private var levelsCompletedSinceLastAd: Int = 0
 
+    // Strong global reference prevents garbage collection crashes from native callbacks
+    private val bannerListener = object : BannerView.IListener {
+        override fun onBannerLoaded(bannerView: BannerView?) = Unit
+        override fun onBannerClick(bannerView: BannerView?) = Unit
+        override fun onBannerFailedToLoad(
+            bannerView: BannerView?,
+            errorInfo: BannerErrorInfo?
+        ) = Unit
+        override fun onBannerLeftApplication(bannerView: BannerView?) = Unit
+        override fun onBannerShown(bannerView: BannerView?) = Unit
+    }
+
     companion object {
         private const val MIN_INTERSTITIAL_COOLDOWN_MS = 45_000L
         private const val MIN_LEVELS_BETWEEN_INTERSTITIALS = 2
@@ -316,16 +328,7 @@ class UnityAdsManager : AdsManager {
                 AdConfig.UNITY_BANNER_PLACEMENT,
                 UnityBannerSize(320, 50)
             )
-            banner.listener = object : BannerView.IListener {
-                override fun onBannerLoaded(bannerView: BannerView?) = Unit
-                override fun onBannerClick(bannerView: BannerView?) = Unit
-                override fun onBannerFailedToLoad(
-                    bannerView: BannerView?,
-                    errorInfo: BannerErrorInfo?
-                ) = Unit
-                override fun onBannerLeftApplication(bannerView: BannerView?) = Unit
-                override fun onBannerShown(bannerView: BannerView?) = Unit
-            }
+            banner.listener = bannerListener
             banner.load()
             banner
         }.getOrNull()
