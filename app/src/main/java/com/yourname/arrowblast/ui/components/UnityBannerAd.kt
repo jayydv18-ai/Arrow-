@@ -1,15 +1,12 @@
 package com.yourname.arrowblast.ui.components
 
-import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,30 +23,63 @@ fun UnityBannerAd(
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    var bannerView by remember { mutableStateOf<View?>(null) }
 
-    DisposableEffect(activity) {
-        val view = adsManager.createBannerView(activity)
-        bannerView = view
-        onDispose {
-            (view as? BannerView)?.destroy()
-            bannerView = null
-        }
-    }
+    if (activity == null) return
 
-    bannerView?.let { view ->
-        Box(
-            modifier = modifier
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            AndroidView(
-                factory = { view },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            )
-        }
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    runCatching {
+                        val banner = adsManager.createBannerView(activity)
+                        if (banner != null) {
+                            (banner.parent as? ViewGroup)?.removeView(banner)
+                            addView(banner)
+                        }
+                    }
+                }
+            },
+            update = { container ->
+                if (container.childCount == 0) {
+                    runCatching {
+                        val banner = adsManager.createBannerView(activity)
+                        if (banner != null) {
+                            (banner.parent as? ViewGroup)?.removeView(banner)
+                            container.addView(banner)
+                        }
+                    }
+                }
+            },
+            onReset = { container ->
+                runCatching {
+                    for (i in 0 until container.childCount) {
+                        val child = container.getChildAt(i)
+                        (child as? BannerView)?.destroy()
+                    }
+                    container.removeAllViews()
+                }
+            },
+            onRelease = { container ->
+                runCatching {
+                    for (i in 0 until container.childCount) {
+                        val child = container.getChildAt(i)
+                        (child as? BannerView)?.destroy()
+                    }
+                    container.removeAllViews()
+                }
+            }
+        )
     }
 }

@@ -67,71 +67,91 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (initialized) return
-        _adState.value = AdState.Loading
-        UnityAds.initialize(
-            appContext,
-            AdConfig.UNITY_GAME_ID,
-            AdConfig.UNITY_TEST_MODE,
-            object : IUnityAdsInitializationListener {
-                override fun onInitializationComplete() {
-                    initialized = true
-                    preloadRewarded()
-                    preloadInterstitial()
-                }
+        if (initialized || UnityAds.isInitialized()) {
+            initialized = true
+            preloadRewarded()
+            preloadInterstitial()
+            return
+        }
 
-                override fun onInitializationFailed(
-                    error: UnityAds.UnityAdsInitializationError?,
-                    message: String?
-                ) {
-                    initialized = false
-                    _adState.value = AdState.Idle
+        runCatching {
+            _adState.value = AdState.Loading
+            UnityAds.initialize(
+                appContext,
+                AdConfig.UNITY_GAME_ID,
+                AdConfig.UNITY_TEST_MODE,
+                object : IUnityAdsInitializationListener {
+                    override fun onInitializationComplete() {
+                        initialized = true
+                        preloadRewarded()
+                        preloadInterstitial()
+                    }
+
+                    override fun onInitializationFailed(
+                        error: UnityAds.UnityAdsInitializationError?,
+                        message: String?
+                    ) {
+                        initialized = false
+                        _adState.value = AdState.Idle
+                    }
                 }
-            }
-        )
+            )
+        }.onFailure {
+            initialized = false
+            _adState.value = AdState.Idle
+        }
     }
 
     override fun preloadRewarded() {
-        if (AdConfig.isPlaceholderGameId() || !initialized) return
-        _adState.value = AdState.Loading
-        UnityAds.load(
-            AdConfig.UNITY_REWARDED_PLACEMENT,
-            object : IUnityAdsLoadListener {
-                override fun onUnityAdsAdLoaded(placementId: String?) {
-                    rewardedLoaded = true
-                    _adState.value = AdState.Ready
-                }
+        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return
+        runCatching {
+            _adState.value = AdState.Loading
+            UnityAds.load(
+                AdConfig.UNITY_REWARDED_PLACEMENT,
+                object : IUnityAdsLoadListener {
+                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                        rewardedLoaded = true
+                        _adState.value = AdState.Ready
+                    }
 
-                override fun onUnityAdsFailedToLoad(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsLoadError?,
-                    message: String?
-                ) {
-                    rewardedLoaded = false
-                    _adState.value = AdState.Idle
+                    override fun onUnityAdsFailedToLoad(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsLoadError?,
+                        message: String?
+                    ) {
+                        rewardedLoaded = false
+                        _adState.value = AdState.Idle
+                    }
                 }
-            }
-        )
+            )
+        }.onFailure {
+            rewardedLoaded = false
+            _adState.value = AdState.Idle
+        }
     }
 
     override fun preloadInterstitial() {
-        if (AdConfig.isPlaceholderGameId() || !initialized) return
-        UnityAds.load(
-            AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
-            object : IUnityAdsLoadListener {
-                override fun onUnityAdsAdLoaded(placementId: String?) {
-                    interstitialLoaded = true
-                }
+        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return
+        runCatching {
+            UnityAds.load(
+                AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
+                object : IUnityAdsLoadListener {
+                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                        interstitialLoaded = true
+                    }
 
-                override fun onUnityAdsFailedToLoad(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsLoadError?,
-                    message: String?
-                ) {
-                    interstitialLoaded = false
+                    override fun onUnityAdsFailedToLoad(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsLoadError?,
+                        message: String?
+                    ) {
+                        interstitialLoaded = false
+                    }
                 }
-            }
-        )
+            )
+        }.onFailure {
+            interstitialLoaded = false
+        }
     }
 
     override fun showRewardedAd(
@@ -167,7 +187,7 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (!rewardedLoaded) {
+        if (!rewardedLoaded || !UnityAds.isInitialized()) {
             preloadRewarded()
             val msg = activity.getString(R.string.ad_not_available)
             onUnavailable(msg)
@@ -177,40 +197,48 @@ class UnityAdsManager : AdsManager {
         rewardedLoaded = false
         _adState.value = AdState.Idle
 
-        UnityAds.show(
-            activity,
-            AdConfig.UNITY_REWARDED_PLACEMENT,
-            UnityAdsShowOptions(),
-            object : IUnityAdsShowListener {
-                override fun onUnityAdsShowFailure(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsShowError?,
-                    message: String?
-                ) {
-                    preloadRewarded()
-                    mainHandler.post {
-                        onUnavailable(activity.getString(R.string.ad_not_available))
+        runCatching {
+            UnityAds.show(
+                activity,
+                AdConfig.UNITY_REWARDED_PLACEMENT,
+                UnityAdsShowOptions(),
+                object : IUnityAdsShowListener {
+                    override fun onUnityAdsShowFailure(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsShowError?,
+                        message: String?
+                    ) {
+                        preloadRewarded()
+                        mainHandler.post {
+                            onUnavailable(activity.getString(R.string.ad_not_available))
+                        }
                     }
-                }
 
-                override fun onUnityAdsShowStart(placementId: String?) = Unit
-                override fun onUnityAdsShowClick(placementId: String?) = Unit
+                    override fun onUnityAdsShowStart(placementId: String?) = Unit
+                    override fun onUnityAdsShowClick(placementId: String?) = Unit
 
-                override fun onUnityAdsShowComplete(
-                    placementId: String?,
-                    state: UnityAds.UnityAdsShowCompletionState?
-                ) {
-                    preloadRewarded()
-                    mainHandler.post {
-                        if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
-                            onRewarded()
-                        } else {
-                            onUnavailable("Watch full ad to earn reward")
+                    override fun onUnityAdsShowComplete(
+                        placementId: String?,
+                        state: UnityAds.UnityAdsShowCompletionState?
+                    ) {
+                        preloadRewarded()
+                        mainHandler.post {
+                            if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                                onRewarded()
+                            } else {
+                                onUnavailable("Watch full ad to earn reward")
+                            }
                         }
                     }
                 }
+            )
+        }.onFailure {
+            _adState.value = AdState.Idle
+            preloadRewarded()
+            mainHandler.post {
+                onUnavailable(activity.getString(R.string.ad_not_available))
             }
-        )
+        }
     }
 
     override fun showInterstitialAd(
@@ -222,7 +250,7 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (activity == null || !interstitialLoaded) {
+        if (activity == null || !interstitialLoaded || !UnityAds.isInitialized()) {
             preloadInterstitial()
             onDismissed()
             return
@@ -232,36 +260,41 @@ class UnityAdsManager : AdsManager {
         lastInterstitialTimeMs = System.currentTimeMillis()
         levelsCompletedSinceLastAd = 0
 
-        UnityAds.show(
-            activity,
-            AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
-            UnityAdsShowOptions(),
-            object : IUnityAdsShowListener {
-                override fun onUnityAdsShowFailure(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsShowError?,
-                    message: String?
-                ) {
-                    preloadInterstitial()
-                    mainHandler.post { onDismissed() }
-                }
+        runCatching {
+            UnityAds.show(
+                activity,
+                AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
+                UnityAdsShowOptions(),
+                object : IUnityAdsShowListener {
+                    override fun onUnityAdsShowFailure(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsShowError?,
+                        message: String?
+                    ) {
+                        preloadInterstitial()
+                        mainHandler.post { onDismissed() }
+                    }
 
-                override fun onUnityAdsShowStart(placementId: String?) = Unit
-                override fun onUnityAdsShowClick(placementId: String?) = Unit
+                    override fun onUnityAdsShowStart(placementId: String?) = Unit
+                    override fun onUnityAdsShowClick(placementId: String?) = Unit
 
-                override fun onUnityAdsShowComplete(
-                    placementId: String?,
-                    state: UnityAds.UnityAdsShowCompletionState?
-                ) {
-                    preloadInterstitial()
-                    mainHandler.post { onDismissed() }
+                    override fun onUnityAdsShowComplete(
+                        placementId: String?,
+                        state: UnityAds.UnityAdsShowCompletionState?
+                    ) {
+                        preloadInterstitial()
+                        mainHandler.post { onDismissed() }
+                    }
                 }
-            }
-        )
+            )
+        }.onFailure {
+            preloadInterstitial()
+            mainHandler.post { onDismissed() }
+        }
     }
 
     override fun shouldShowInterstitial(): Boolean {
-        if (!isInterstitialAdReady) return false
+        if (!isInterstitialAdReady || !UnityAds.isInitialized()) return false
         val now = System.currentTimeMillis()
         val timePassed = (now - lastInterstitialTimeMs) >= MIN_INTERSTITIAL_COOLDOWN_MS
         val levelsPassed = levelsCompletedSinceLastAd >= MIN_LEVELS_BETWEEN_INTERSTITIALS
@@ -270,13 +303,13 @@ class UnityAdsManager : AdsManager {
 
     override fun recordLevelCompleted() {
         levelsCompletedSinceLastAd++
-        if (!interstitialLoaded && initialized) {
+        if (!interstitialLoaded && UnityAds.isInitialized()) {
             preloadInterstitial()
         }
     }
 
     override fun createBannerView(activity: Activity?): View? {
-        if (activity == null || AdConfig.isPlaceholderGameId()) return null
+        if (activity == null || AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return null
         return runCatching {
             val banner = BannerView(
                 activity,
