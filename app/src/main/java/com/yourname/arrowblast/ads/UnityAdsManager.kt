@@ -67,7 +67,7 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (initialized || UnityAds.isInitialized()) {
+        if (initialized || UnityAds.isInitialized) {
             initialized = true
             preloadRewarded()
             preloadInterstitial()
@@ -103,7 +103,7 @@ class UnityAdsManager : AdsManager {
     }
 
     override fun preloadRewarded() {
-        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return
+        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized) return
         runCatching {
             _adState.value = AdState.Loading
             UnityAds.load(
@@ -131,7 +131,7 @@ class UnityAdsManager : AdsManager {
     }
 
     override fun preloadInterstitial() {
-        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return
+        if (AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized) return
         runCatching {
             UnityAds.load(
                 AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
@@ -187,7 +187,7 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (!rewardedLoaded || !UnityAds.isInitialized()) {
+        if (!rewardedLoaded || !UnityAds.isInitialized) {
             preloadRewarded()
             val msg = activity.getString(R.string.ad_not_available)
             onUnavailable(msg)
@@ -250,7 +250,7 @@ class UnityAdsManager : AdsManager {
             return
         }
 
-        if (activity == null || !interstitialLoaded || !UnityAds.isInitialized()) {
+        if (activity == null || !interstitialLoaded || !UnityAds.isInitialized) {
             preloadInterstitial()
             onDismissed()
             return
@@ -294,7 +294,7 @@ class UnityAdsManager : AdsManager {
     }
 
     override fun shouldShowInterstitial(): Boolean {
-        if (!isInterstitialAdReady || !UnityAds.isInitialized()) return false
+        if (!isInterstitialAdReady || !UnityAds.isInitialized) return false
         val now = System.currentTimeMillis()
         val timePassed = (now - lastInterstitialTimeMs) >= MIN_INTERSTITIAL_COOLDOWN_MS
         val levelsPassed = levelsCompletedSinceLastAd >= MIN_LEVELS_BETWEEN_INTERSTITIALS
@@ -303,13 +303,13 @@ class UnityAdsManager : AdsManager {
 
     override fun recordLevelCompleted() {
         levelsCompletedSinceLastAd++
-        if (!interstitialLoaded && UnityAds.isInitialized()) {
+        if (!interstitialLoaded && UnityAds.isInitialized) {
             preloadInterstitial()
         }
     }
 
     override fun createBannerView(activity: Activity?): View? {
-        if (activity == null || AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized()) return null
+        if (activity == null || AdConfig.isPlaceholderGameId() || !UnityAds.isInitialized) return null
         return runCatching {
             val banner = BannerView(
                 activity,
