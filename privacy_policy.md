@@ -11,15 +11,17 @@
 ## 2. Data Stored on Your Device
 Game progress—including unlocked levels, stars earned, IQ score, hint balance, daily reward streak, active puzzle board state, and audio/visual preferences—is stored **locally on your device**. This data is not uploaded to any developer server.
 
-## 3. Optional Rewarded Advertisements (Unity Ads)
-Arrow Blast is 100% playable offline. Internet access (`INTERNET`, `ACCESS_NETWORK_STATE`) is used **only** if you choose to watch an optional rewarded video ad (for example, to get an extra hint or revive once out of lives).
+## 3. Advertisements (Unity Ads)
+Arrow Blast is designed with an offline-first core puzzle experience. Internet access (`INTERNET`, `ACCESS_NETWORK_STATE`, `AD_ID`) is used to serve advertisements (Banners on menu tabs, balanced Interstitials between levels, and optional Rewarded Video ads to earn extra hints or revives).
 
-Rewarded ads are served through the **Unity Ads SDK** provided by Unity Technologies. When loading or showing an ad, Unity Ads may collect standard advertising identifiers (such as Google Advertising ID), IP address, device model, OS version, and ad interaction events in accordance with Unity's Privacy Policy: https://unity.com/legal/privacy-policy
+Ads are served through the **Unity Ads SDK** provided by Unity Technologies. When loading or displaying ads, Unity Ads may collect standard advertising identifiers (such as Google Advertising ID), IP address, device model, OS version, and ad interaction events in accordance with Unity's Privacy Policy: https://unity.com/legal/privacy-policy
 
 ## 4. Permissions We Use
-- **`INTERNET` / `ACCESS_NETWORK_STATE`**: Used exclusively to load and display optional Unity Rewarded Ads.
+- **`INTERNET` / `ACCESS_NETWORK_STATE`**: Used for in-app GitHub version checks/downloads and Unity Ads network delivery.
+- **`AD_ID`**: Used by the Unity Ads SDK for standard ad serving.
 - **`VIBRATE`**: Used for optional haptic tap/error feedback (can be disabled anytime in Settings).
 - **`POST_NOTIFICATIONS`** (Android 13+, optional): Requested **only** if you explicitly turn on the Daily 6:00 PM Reward Reminder toggle in Settings.
+- **`REQUEST_INSTALL_PACKAGES`**: Used by the in-app update system when the user confirms updating the game to a newer release APK.
 
 ## 5. Children's Privacy
 Arrow Blast does not knowingly collect personal information from children under 13 (or the applicable age in your jurisdiction).

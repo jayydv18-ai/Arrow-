@@ -4,12 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Toast
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.services.banners.BannerErrorInfo
+import com.unity3d.services.banners.BannerView
+import com.unity3d.services.banners.UnityBannerSize
 import com.yourname.arrowblast.BuildConfig
 import com.yourname.arrowblast.R
 import kotlinx.coroutines.CoroutineScope
@@ -35,13 +39,26 @@ class UnityAdsManager : AdsManager {
     @Volatile
     private var rewardedLoaded = false
 
+    @Volatile
+    private var interstitialLoaded = false
+
+    private var lastInterstitialTimeMs: Long = 0L
+    private var levelsCompletedSinceLastAd: Int = 0
+
+    companion object {
+        private const val MIN_INTERSTITIAL_COOLDOWN_MS = 45_000L
+        private const val MIN_LEVELS_BETWEEN_INTERSTITIALS = 2
+    }
+
     override val isRewardedAdReady: Boolean
         get() = if (AdConfig.isPlaceholderGameId()) BuildConfig.DEBUG else rewardedLoaded
+
+    override val isInterstitialAdReady: Boolean
+        get() = if (AdConfig.isPlaceholderGameId()) BuildConfig.DEBUG else interstitialLoaded
 
     override fun initialize(context: Context) {
         val appContext = context.applicationContext
         if (AdConfig.isPlaceholderGameId()) {
-            // Do not crash when Game ID is placeholder
             if (BuildConfig.DEBUG) {
                 _adState.value = AdState.Ready
             } else {
@@ -60,6 +77,7 @@ class UnityAdsManager : AdsManager {
                 override fun onInitializationComplete() {
                     initialized = true
                     preloadRewarded()
+                    preloadInterstitial()
                 }
 
                 override fun onInitializationFailed(
@@ -91,6 +109,26 @@ class UnityAdsManager : AdsManager {
                 ) {
                     rewardedLoaded = false
                     _adState.value = AdState.Idle
+                }
+            }
+        )
+    }
+
+    override fun preloadInterstitial() {
+        if (AdConfig.isPlaceholderGameId() || !initialized) return
+        UnityAds.load(
+            AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
+            object : IUnityAdsLoadListener {
+                override fun onUnityAdsAdLoaded(placementId: String?) {
+                    interstitialLoaded = true
+                }
+
+                override fun onUnityAdsFailedToLoad(
+                    placementId: String?,
+                    error: UnityAds.UnityAdsLoadError?,
+                    message: String?
+                ) {
+                    interstitialLoaded = false
                 }
             }
         )
@@ -156,7 +194,6 @@ class UnityAdsManager : AdsManager {
                 }
 
                 override fun onUnityAdsShowStart(placementId: String?) = Unit
-
                 override fun onUnityAdsShowClick(placementId: String?) = Unit
 
                 override fun onUnityAdsShowComplete(
@@ -174,5 +211,89 @@ class UnityAdsManager : AdsManager {
                 }
             }
         )
+    }
+
+    override fun showInterstitialAd(
+        activity: Activity?,
+        onDismissed: () -> Unit
+    ) {
+        if (AdConfig.isPlaceholderGameId()) {
+            onDismissed()
+            return
+        }
+
+        if (activity == null || !interstitialLoaded) {
+            preloadInterstitial()
+            onDismissed()
+            return
+        }
+
+        interstitialLoaded = false
+        lastInterstitialTimeMs = System.currentTimeMillis()
+        levelsCompletedSinceLastAd = 0
+
+        UnityAds.show(
+            activity,
+            AdConfig.UNITY_INTERSTITIAL_PLACEMENT,
+            UnityAdsShowOptions(),
+            object : IUnityAdsShowListener {
+                override fun onUnityAdsShowFailure(
+                    placementId: String?,
+                    error: UnityAds.UnityAdsShowError?,
+                    message: String?
+                ) {
+                    preloadInterstitial()
+                    mainHandler.post { onDismissed() }
+                }
+
+                override fun onUnityAdsShowStart(placementId: String?) = Unit
+                override fun onUnityAdsShowClick(placementId: String?) = Unit
+
+                override fun onUnityAdsShowComplete(
+                    placementId: String?,
+                    state: UnityAds.UnityAdsShowCompletionState?
+                ) {
+                    preloadInterstitial()
+                    mainHandler.post { onDismissed() }
+                }
+            }
+        )
+    }
+
+    override fun shouldShowInterstitial(): Boolean {
+        if (!isInterstitialAdReady) return false
+        val now = System.currentTimeMillis()
+        val timePassed = (now - lastInterstitialTimeMs) >= MIN_INTERSTITIAL_COOLDOWN_MS
+        val levelsPassed = levelsCompletedSinceLastAd >= MIN_LEVELS_BETWEEN_INTERSTITIALS
+        return timePassed && levelsPassed
+    }
+
+    override fun recordLevelCompleted() {
+        levelsCompletedSinceLastAd++
+        if (!interstitialLoaded && initialized) {
+            preloadInterstitial()
+        }
+    }
+
+    override fun createBannerView(activity: Activity?): View? {
+        if (activity == null || AdConfig.isPlaceholderGameId()) return null
+        return runCatching {
+            val banner = BannerView(
+                activity,
+                AdConfig.UNITY_BANNER_PLACEMENT,
+                UnityBannerSize(320, 50)
+            )
+            banner.listener = object : BannerView.IListener {
+                override fun onBannerLoaded(bannerView: BannerView?) = Unit
+                override fun onBannerClick(bannerView: BannerView?) = Unit
+                override fun onBannerFailedToLoad(
+                    bannerView: BannerView?,
+                    errorInfo: BannerErrorInfo?
+                ) = Unit
+                override fun onBannerLeftApplication(bannerView: BannerView?) = Unit
+            }
+            banner.load()
+            banner
+        }.getOrNull()
     }
 }

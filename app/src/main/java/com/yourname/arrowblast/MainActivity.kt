@@ -10,9 +10,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -36,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -48,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yourname.arrowblast.ads.AdState
 import com.yourname.arrowblast.game.generator.LevelPackRegistry
 import com.yourname.arrowblast.ui.components.FakeTestAdDialog
+import com.yourname.arrowblast.ui.components.UnityBannerAd
 import com.yourname.arrowblast.ui.game.GameScreen
 import com.yourname.arrowblast.ui.game.GameViewModel
 import com.yourname.arrowblast.ui.home.HomeScreen
@@ -158,29 +163,38 @@ fun ArrowBlastApp(viewModel: GameViewModel) {
             containerColor = uiState.activeTheme.background,
             bottomBar = {
                 if (route == AppRoute.MAIN) {
-                    BoxWithConstraints {
-                        if (maxWidth < 600.dp) {
-                            NavigationBar(
-                                containerColor = uiState.activeTheme.surface
-                            ) {
-                                MainTab.entries.forEach { tab ->
-                                    val (label, icon) = when (tab) {
-                                        MainTab.HOME -> "Home" to Icons.Filled.Home
-                                        MainTab.LEVELS -> "Levels" to Icons.Filled.GridView
-                                        MainTab.RIVALS -> "Rivals" to Icons.Filled.Leaderboard
-                                        MainTab.SETTINGS -> "Settings" to Icons.Filled.Settings
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        UnityBannerAd(
+                            adsManager = viewModel.adsManager,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        BoxWithConstraints {
+                            if (maxWidth < 600.dp) {
+                                NavigationBar(
+                                    containerColor = uiState.activeTheme.surface
+                                ) {
+                                    MainTab.entries.forEach { tab ->
+                                        val (label, icon) = when (tab) {
+                                            MainTab.HOME -> "Home" to Icons.Filled.Home
+                                            MainTab.LEVELS -> "Levels" to Icons.Filled.GridView
+                                            MainTab.RIVALS -> "Rivals" to Icons.Filled.Leaderboard
+                                            MainTab.SETTINGS -> "Settings" to Icons.Filled.Settings
+                                        }
+                                        NavigationBarItem(
+                                            selected = currentTab == tab,
+                                            onClick = {
+                                                viewModel.audioEngine.playClick()
+                                                returnFromSettingsToGame = false
+                                                currentTab = tab
+                                            },
+                                            icon = { Icon(icon, contentDescription = label) },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                                        )
                                     }
-                                    NavigationBarItem(
-                                        selected = currentTab == tab,
-                                        onClick = {
-                                            viewModel.audioEngine.playClick()
-                                            returnFromSettingsToGame = false
-                                            currentTab = tab
-                                        },
-                                        icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label) },
-                                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                                    )
                                 }
                             }
                         }
@@ -317,7 +331,14 @@ fun ArrowBlastApp(viewModel: GameViewModel) {
                         uiState = uiState,
                         onBack = {
                             viewModel.audioEngine.playClick()
-                            route = AppRoute.MAIN
+                            val goHome = { route = AppRoute.MAIN }
+                            if (uiState.winSummary != null && viewModel.adsManager.shouldShowInterstitial()) {
+                                viewModel.adsManager.showInterstitialAd(activity) {
+                                    goHome()
+                                }
+                            } else {
+                                goHome()
+                            }
                         },
                         onOpenSettings = {
                             viewModel.audioEngine.playClick()
@@ -333,11 +354,21 @@ fun ArrowBlastApp(viewModel: GameViewModel) {
                         onContinueWithAd = { viewModel.onWatchAdContinue(activity) },
                         onNextLevel = {
                             val current = uiState.currentLevel?.levelNumber ?: uiState.save.highestUnlockedLevel
-                            if (current < LevelPackRegistry.totalLevels()) {
-                                viewModel.playOrResumeLevel(requestedLevel = current + 1, forceRestart = true)
+                            val advance = {
+                                if (current < LevelPackRegistry.totalLevels()) {
+                                    viewModel.playOrResumeLevel(requestedLevel = current + 1, forceRestart = true)
+                                } else {
+                                    currentTab = MainTab.LEVELS
+                                    route = AppRoute.MAIN
+                                }
+                            }
+                            viewModel.recordLevelCompletedForAds()
+                            if (viewModel.adsManager.shouldShowInterstitial()) {
+                                viewModel.adsManager.showInterstitialAd(activity) {
+                                    advance()
+                                }
                             } else {
-                                currentTab = MainTab.LEVELS
-                                route = AppRoute.MAIN
+                                advance()
                             }
                         },
                         onAutoEnablePerformanceMode = { viewModel.onAutoEnablePerformanceMode() }
@@ -351,6 +382,9 @@ fun ArrowBlastApp(viewModel: GameViewModel) {
                 status = uiState.dailyRewardStatus,
                 theme = uiState.activeTheme,
                 onClaim = { viewModel.claimDailyReward() },
+                onWatchAdForBonus = {
+                    viewModel.onWatchAdForBonusHints(activity)
+                },
                 onDismiss = { showDailyDialog = false }
             )
         }

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -25,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +46,7 @@ fun DailyRewardDialog(
     status: DailyRewardStatus,
     theme: GameTheme,
     onClaim: () -> Unit,
+    onWatchAdForBonus: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -161,7 +164,7 @@ fun DailyRewardDialog(
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Button(
                     onClick = onClaim,
@@ -179,6 +182,34 @@ fun DailyRewardDialog(
                     Text(
                         text = if (status.canClaimToday) "CLAIM TODAY'S GIFT" else "ALREADY CLAIMED TODAY",
                         fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = onWatchAdForBonus,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("watch_ad_bonus_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.5.dp, GameTheme.HintGold),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = theme.onBackground
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayCircle,
+                        contentDescription = "Watch Ad",
+                        tint = GameTheme.HintGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "BONUS: Watch Video (+2 Hints)",
+                        fontWeight = FontWeight.Bold,
+                        color = theme.onBackground
                     )
                 }
             }

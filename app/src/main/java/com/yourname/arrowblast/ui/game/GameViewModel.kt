@@ -558,6 +558,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun recordLevelCompletedForAds() {
+        adsManager.recordLevelCompleted()
+    }
+
+    fun onWatchAdForBonusHints(activity: Activity?, onGranted: () -> Unit = {}) {
+        adsManager.showRewardedAd(
+            activity = activity,
+            onRewarded = {
+                audioEngine.playChime()
+                viewModelScope.launch {
+                    saveRepo.update { cur -> cur.copy(hintCount = cur.hintCount + 2) }
+                    showMessage("+2 Free Hints added to your inventory!")
+                    onGranted()
+                }
+            },
+            onUnavailable = { msg ->
+                showMessage(msg)
+            }
+        )
+    }
+
     fun restartCurrentLevel() {
         val lvl = _uiState.value.currentLevel?.levelNumber ?: return
         playOrResumeLevel(requestedLevel = lvl, forceRestart = true)

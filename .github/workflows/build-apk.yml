@@ -173,7 +173,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG_NAME="release-v1.5.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          TAG_NAME="release-v${{ steps.prepare_asset.outputs.version_name }}-build-${{ github.run_number }}-${{ github.run_attempt }}"
           if [ "${{ steps.publish_release.outcome }}" = "success" ]; then
             echo "=== GitHub Release Published Successfully ==="
             gh release view "$TAG_NAME" || true

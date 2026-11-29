@@ -334,7 +334,7 @@ fun SettingsScreen(
                 Text(
                     "Arrow Blast stores your puzzle progress, stars, IQ score, and settings strictly on your device. " +
                         "We do not collect personal profiles, contacts, or location.\n\n" +
-                        "Optional Rewarded Ads are provided by Unity Ads (Unity Technologies). If you choose to watch a rewarded ad, " +
+                        "Advertisements (Banners, Interstitials, and Rewarded Videos) are provided by Unity Ads (Unity Technologies). " +
                         "Unity Ads may process standard advertising device identifiers in accordance with Unity's Privacy Policy.\n\n" +
                         "Developer: Your Name\nContact: you@example.com"
                 )

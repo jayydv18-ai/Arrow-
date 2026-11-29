@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network permissions used for GitHub updates and optional Unity Rewarded Ads -->
+    <!-- Network permissions used for GitHub updates and Unity Ads -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 
     <!-- In-app APK updates via Android Package Installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
